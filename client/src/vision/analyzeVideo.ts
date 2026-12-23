@@ -94,6 +94,7 @@ export async function analyzeVideoFile(
 
     const samples: MotionSample[] = [];
     const stickerFrames: StickerFrameObservation[] = [];
+    let previousCubeRegion: StickerFrameObservation["cubeRegion"] = null;
     for (let index = 0; index < times.length; index++) {
       const targetTime = times[index];
       if (Math.abs(video.currentTime - targetTime) > 0.01) {
@@ -107,7 +108,9 @@ export async function analyzeVideoFile(
       if (index % 2 === 0 || index === times.length - 1) {
         stickerContext.drawImage(video, 0, 0, stickerCanvas.width, stickerCanvas.height);
         const candidates = detectStickerCandidates(stickerContext.getImageData(0, 0, stickerCanvas.width, stickerCanvas.height));
-        stickerFrames.push({ timeSeconds: targetTime, candidates, cubeRegion: detectCubeRegion(candidates) });
+        const cubeRegion = detectCubeRegion(candidates, previousCubeRegion);
+        if (cubeRegion) previousCubeRegion = cubeRegion;
+        stickerFrames.push({ timeSeconds: targetTime, candidates, cubeRegion });
       }
       if (index % 4 === 0 || index === times.length - 1) onProgress((index + 1) / times.length);
     }
