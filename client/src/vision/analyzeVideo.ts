@@ -1,5 +1,5 @@
 import type { MotionBurst, MotionSample } from "./motion";
-import { detectStickerCandidates, type StickerFrameObservation } from "./stickers";
+import { detectCubeRegion, detectStickerCandidates, type StickerFrameObservation } from "./stickers";
 
 export interface VideoScanResult {
   durationSeconds: number;
@@ -16,14 +16,8 @@ function waitForEvent(target: HTMLVideoElement, eventName: "loadedmetadata" | "s
       cleanup();
       reject(new Error("The video could not be decoded quickly enough. Try a shorter clip."));
     }, timeoutMs);
-    const onSuccess = () => {
-      cleanup();
-      resolve();
-    };
-    const onError = () => {
-      cleanup();
-      reject(new Error("This browser could not read the video. Try an MP4 or WebM file."));
-    };
+    const onSuccess = () => { cleanup(); resolve(); };
+    const onError = () => { cleanup(); reject(new Error("This browser could not read the video. Try an MP4 or WebM file.")); };
     const cleanup = () => {
       window.clearTimeout(timer);
       target.removeEventListener(eventName, onSuccess);
@@ -53,10 +47,7 @@ function findBurstsInWorker(samples: MotionSample[]): Promise<MotionBurst[]> {
       if (event.data?.ok) resolve(event.data.bursts as MotionBurst[]);
       else reject(new Error(event.data?.error ?? "Motion scan failed."));
     };
-    worker.onerror = () => {
-      worker.terminate();
-      reject(new Error("The local analysis worker stopped unexpectedly."));
-    };
+    worker.onerror = () => { worker.terminate(); reject(new Error("The local analysis worker stopped unexpectedly.")); };
     worker.postMessage(samples, samples.map(sample => sample.grayscale.buffer));
   });
 }
@@ -96,13 +87,14 @@ export async function analyzeVideoFile(
     if (!motionContext) throw new Error("This browser could not create a local video sampling canvas.");
 
     const stickerCanvas = document.createElement("canvas");
-    stickerCanvas.width = 320;
-    stickerCanvas.height = Math.max(8, Math.round(320 * video.videoHeight / video.videoWidth));
+    stickerCanvas.width = 480;
+    stickerCanvas.height = Math.max(8, Math.round(480 * video.videoHeight / video.videoWidth));
     const stickerContext = stickerCanvas.getContext("2d", { willReadFrequently: true });
     if (!stickerContext) throw new Error("This browser could not create the sticker analysis canvas.");
 
     const samples: MotionSample[] = [];
     const stickerFrames: StickerFrameObservation[] = [];
+    let previousCubeRegion: StickerFrameObservation["cubeRegion"] = null;
     for (let index = 0; index < times.length; index++) {
       const targetTime = times[index];
       if (Math.abs(video.currentTime - targetTime) > 0.01) {
@@ -113,13 +105,12 @@ export async function analyzeVideoFile(
       motionContext.drawImage(video, 0, 0, motionCanvas.width, motionCanvas.height);
       samples.push({ timeSeconds: targetTime, grayscale: toGrayscale(motionContext.getImageData(0, 0, motionCanvas.width, motionCanvas.height)) });
 
-      // Run colour-region proposals at ~3.5 fps, independently of the coarse motion scan.
       if (index % 2 === 0 || index === times.length - 1) {
         stickerContext.drawImage(video, 0, 0, stickerCanvas.width, stickerCanvas.height);
-        stickerFrames.push({
-          timeSeconds: targetTime,
-          candidates: detectStickerCandidates(stickerContext.getImageData(0, 0, stickerCanvas.width, stickerCanvas.height)),
-        });
+        const candidates = detectStickerCandidates(stickerContext.getImageData(0, 0, stickerCanvas.width, stickerCanvas.height));
+        const cubeRegion = detectCubeRegion(candidates, previousCubeRegion);
+        if (cubeRegion) previousCubeRegion = cubeRegion;
+        stickerFrames.push({ timeSeconds: targetTime, candidates, cubeRegion });
       }
       if (index % 4 === 0 || index === times.length - 1) onProgress((index + 1) / times.length);
     }
