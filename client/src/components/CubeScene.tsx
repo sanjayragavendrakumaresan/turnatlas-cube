@@ -2,12 +2,13 @@ import { useEffect, useRef } from "react";
 import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { applySequence, FACE_COLORS, type Cubie, type Face, type Normal, solvedCube } from "../cube/cube";
+import { IDENTITY_ORIENTATION, orientCubies, type OrientationMatrix } from "../cube/orientation";
 
 const MATERIAL_NORMALS: Normal[] = ["x+", "x-", "y+", "y-", "z+", "z-"];
 const DARK_PLASTIC = "#10131e";
 
-function buildState(sequence: string): Cubie[] {
-  return applySequence(solvedCube(), sequence);
+function buildState(sequence: string, orientation: OrientationMatrix): Cubie[] {
+  return orientCubies(applySequence(solvedCube(), sequence), orientation);
 }
 
 function createCubieMesh(cubie: Cubie): THREE.Mesh {
@@ -23,7 +24,7 @@ function createCubieMesh(cubie: Cubie): THREE.Mesh {
   return mesh;
 }
 
-export default function CubeScene({ sequence = "", cameraMode = "cuber", compact = false }: { sequence?: string; cameraMode?: "cuber" | "orbit"; compact?: boolean }) {
+export default function CubeScene({ sequence = "", cameraMode = "cuber", compact = false, orientation = IDENTITY_ORIENTATION }: { sequence?: string; cameraMode?: "cuber" | "orbit"; compact?: boolean; orientation?: OrientationMatrix }) {
   const hostRef = useRef<HTMLDivElement>(null);
   const cubeGroupRef = useRef<THREE.Group | null>(null);
   const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
@@ -111,11 +112,11 @@ export default function CubeScene({ sequence = "", cameraMode = "cuber", compact
       }
     }
     try {
-      for (const cubie of buildState(sequence)) group.add(createCubieMesh(cubie));
+      for (const cubie of buildState(sequence, orientation)) group.add(createCubieMesh(cubie));
     } catch {
       for (const cubie of solvedCube()) group.add(createCubieMesh(cubie));
     }
-  }, [sequence]);
+  }, [sequence, orientation]);
 
   useEffect(() => {
     const camera = cameraRef.current;
