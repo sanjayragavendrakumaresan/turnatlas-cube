@@ -70,14 +70,20 @@ export function detectStickerCandidates(image: ImageData): StickerCandidate[] {
   if (width < 8 || height < 8 || data.length !== width * height * 4) return [];
 
   const pixelCount = width * height;
+  // Keep colour classes separate: a binary mask joins touching stickers of
+  // different colours into one component, which is then rejected as oversized.
   const mask = new Uint8Array(pixelCount);
+  const colorLabels: Record<StickerColorCandidate, number> = {
+    red: 1, orange: 2, yellow: 3, green: 4, blue: 5,
+  };
   const hueCos = new Float32Array(pixelCount);
   const hueSin = new Float32Array(pixelCount);
 
   for (let pixel = 0, offset = 0; pixel < pixelCount; pixel++, offset += 4) {
     const [hue, saturation, value] = rgbToHsv(data[offset], data[offset + 1], data[offset + 2]);
-    if (saturation < 0.28 || value < 0.16 || !colorForHue(hue)) continue;
-    mask[pixel] = 1;
+    const color = colorForHue(hue);
+    if (saturation < 0.28 || value < 0.16 || !color) continue;
+    mask[pixel] = colorLabels[color];
     const radians = hue * Math.PI / 180;
     hueCos[pixel] = Math.cos(radians);
     hueSin[pixel] = Math.sin(radians);
@@ -118,7 +124,7 @@ export function detectStickerCandidates(image: ImageData): StickerCandidate[] {
           const nx = x + dx;
           if (nx < 0 || nx >= width) continue;
           const neighbor = ny * width + nx;
-          if (mask[neighbor] && !visited[neighbor]) {
+          if (mask[neighbor] === mask[current] && !visited[neighbor]) {
             visited[neighbor] = 1;
             queue[tail++] = neighbor;
           }
