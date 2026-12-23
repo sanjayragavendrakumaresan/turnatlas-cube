@@ -6,7 +6,7 @@ on:
   pull_request:
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   verify:
@@ -31,8 +31,19 @@ jobs:
       - name: Install locked dependencies
         run: pnpm install --no-frozen-lockfile
 
-      - name: Show lockfile regeneration diff
-        run: git diff -- pnpm-lock.yaml
+      - name: Commit regenerated lockfile
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: |
+          if ! git diff --quiet -- pnpm-lock.yaml; then
+            git config user.name "github-actions[bot]"
+            git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+            git add pnpm-lock.yaml
+            git commit -m "chore: regenerate pnpm lockfile"
+            git push
+          fi
+
+      - name: Verify reproducible frozen install
+        run: pnpm install --frozen-lockfile
 
       - name: TypeScript diagnostics
         run: pnpm check
