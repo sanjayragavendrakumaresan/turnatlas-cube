@@ -76,7 +76,7 @@ export function detectStickerCandidates(image: ImageData): StickerCandidate[] {
 
   for (let pixel = 0, offset = 0; pixel < pixelCount; pixel++, offset += 4) {
     const [hue, saturation, value] = rgbToHsv(data[offset], data[offset + 1], data[offset + 2]);
-    if (saturation < 0.38 || value < 0.2 || !colorForHue(hue)) continue;
+    if (saturation < 0.28 || value < 0.16 || !colorForHue(hue)) continue;
     mask[pixel] = 1;
     const radians = hue * Math.PI / 180;
     hueCos[pixel] = Math.cos(radians);
@@ -131,8 +131,12 @@ export function detectStickerCandidates(image: ImageData): StickerCandidate[] {
     const boxArea = boxWidth * boxHeight;
     const aspect = boxWidth / boxHeight;
     const fill = component.count / boxArea;
-    if (component.count < 18 || component.count > 900 || boxWidth < 4 || boxHeight < 4 ||
-        boxWidth > 52 || boxHeight > 52 || aspect < 0.42 || aspect > 2.35 || fill < 0.2) continue;
+    const maxComponentWidth = Math.max(52, Math.round(width * 0.22));
+    const maxComponentHeight = Math.max(52, Math.round(height * 0.16));
+    const maxComponentArea = Math.max(900, Math.round(pixelCount * 0.018));
+    if (component.count < 10 || component.count > maxComponentArea || boxWidth < 3 || boxHeight < 3 ||
+        boxWidth > maxComponentWidth || boxHeight > maxComponentHeight ||
+        aspect < 0.3 || aspect > 3.2 || fill < 0.12) continue;
 
     let hue = Math.atan2(component.hueY, component.hueX) * 180 / Math.PI;
     if (hue < 0) hue += 360;
