@@ -9,9 +9,19 @@ export interface StickerCandidate {
   confidence: number;
 }
 
+export interface CubeRegionCandidate {
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  confidence: number;
+  candidateIndices: number[];
+}
+
 export interface StickerFrameObservation {
   timeSeconds: number;
   candidates: StickerCandidate[];
+  cubeRegion?: CubeRegionCandidate | null;
 }
 
 interface Component {
@@ -121,7 +131,6 @@ export function detectStickerCandidates(image: ImageData): StickerCandidate[] {
     const boxArea = boxWidth * boxHeight;
     const aspect = boxWidth / boxHeight;
     const fill = component.count / boxArea;
-    // Reject tiny noise, long clothing/background regions, and merged large patches.
     if (component.count < 18 || component.count > 900 || boxWidth < 4 || boxHeight < 4 ||
         boxWidth > 52 || boxHeight > 52 || aspect < 0.42 || aspect > 2.35 || fill < 0.2) continue;
 
@@ -141,4 +150,64 @@ export function detectStickerCandidates(image: ImageData): StickerCandidate[] {
     });
   }
   return candidates.sort((a, b) => b.confidence - a.confidence).slice(0, 48);
+}
+
+/**
+ * Groups similarly sized, nearby colour patches into a provisional cube ROI.
+ * This is deliberately not a face detector: it only narrows the region that
+ * later geometric face/grid detection should inspect.
+ */
+export function detectCubeRegion(candidates: StickerCandidate[]): CubeRegionCandidate | null {
+  if (candidates.length < 4) return null;
+  const eligible = candidates.map((candidate, index) => ({ candidate, index })).filter(({ candidate }) => {
+    const aspect = candidate.width / Math.max(candidate.height, 1e-6);
+    const area = candidate.width * candidate.height;
+    return aspect >= 0.55 && aspect <= 1.8 && area <= 0.014 && candidate.confidence >= 0.45;
+  });
+  if (eligible.length < 4) return null;
+
+  const visited = new Set<number>();
+  const clusters: Array<Array<{ candidate: StickerCandidate; index: number }>> = [];
+  for (const seed of eligible) {
+    if (visited.has(seed.index)) continue;
+    const cluster = [seed];
+    visited.add(seed.index);
+    for (let cursor = 0; cursor < cluster.length; cursor++) {
+      const current = cluster[cursor].candidate;
+      const cx = current.x + current.width / 2;
+      const cy = current.y + current.height / 2;
+      for (const next of eligible) {
+        if (visited.has(next.index)) continue;
+        const nx = next.candidate.x + next.candidate.width / 2;
+        const ny = next.candidate.y + next.candidate.height / 2;
+        if (Math.hypot(cx - nx, cy - ny) <= 0.19) {
+          visited.add(next.index);
+          cluster.push(next);
+        }
+      }
+    }
+    if (cluster.length >= 4) clusters.push(cluster);
+  }
+  if (!clusters.length) return null;
+
+  const score = (cluster: typeof clusters[number]) => {
+    const colors = new Set(cluster.map(item => item.candidate.color)).size;
+    const left = Math.min(...cluster.map(item => item.candidate.x));
+    const top = Math.min(...cluster.map(item => item.candidate.y));
+    const right = Math.max(...cluster.map(item => item.candidate.x + item.candidate.width));
+    const bottom = Math.max(...cluster.map(item => item.candidate.y + item.candidate.height));
+    const area = (right - left) * (bottom - top);
+    return cluster.length + colors * 0.35 - area * 2;
+  };
+  const best = clusters.sort((a, b) => score(b) - score(a))[0];
+  const left = Math.max(0, Math.min(...best.map(item => item.candidate.x)) - 0.025);
+  const top = Math.max(0, Math.min(...best.map(item => item.candidate.y)) - 0.025);
+  const right = Math.min(1, Math.max(...best.map(item => item.candidate.x + item.candidate.width)) + 0.025);
+  const bottom = Math.min(1, Math.max(...best.map(item => item.candidate.y + item.candidate.height)) + 0.025);
+  const colors = new Set(best.map(item => item.candidate.color)).size;
+  return {
+    x: left, y: top, width: right - left, height: bottom - top,
+    confidence: Math.round(Math.min(0.95, 0.35 + best.length * 0.055 + colors * 0.035) * 100) / 100,
+    candidateIndices: best.map(item => item.index),
+  };
 }
