@@ -17,6 +17,9 @@ jobs:
       - name: Check out source
         uses: actions/checkout@v4
 
+      - name: Run dataset adapter tests
+        run: python3 -m unittest discover -s scripts -p 'test_*.py' -v
+
       - name: Set up pnpm
         uses: pnpm/action-setup@v4
         with:
