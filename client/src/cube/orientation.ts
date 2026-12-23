@@ -71,24 +71,15 @@ export function orientCubies(cubies: Cubie[], orientation: OrientationMatrix): C
 export function orientationFromFaceCenters(observations: FaceCenterObservation[]): OrientationMatrix | null {
   const unique = new Map<string, Vec3>();
   for (const observation of observations) {
-    const canonical = FACE_NORMAL[observation.face];
     const normal = observation.cameraNormal;
     if (normal.some(value => !Number.isInteger(value) || Math.abs(value) > 1) || normal.every(value => value === 0)) continue;
     if (normal.reduce((sum, value) => sum + value*value, 0) !== 1) continue;
     const prior = unique.get(observation.face);
     if (prior && key(prior) !== key(normal)) return null;
     unique.set(observation.face, normal);
-    // Opposite centre colours cannot point in the same camera direction.
-    for (const [otherFace, otherNormal] of unique) {
-      if (otherFace !== observation.face && key(FACE_NORMAL[otherFace]) === key([-canonical[0],-canonical[1],-canonical[2]]) && key(otherNormal) === key(normal)) return null;
-    }
   }
-  const pairs = [...unique.entries()];
-  if (pairs.length < 2) return null;
-
-  // Matrix columns are the camera-space directions of canonical +X, +Y and +Z.
   const columns: Partial<Record<"x"|"y"|"z", Vec3>> = {};
-  for (const [face, normal] of pairs) {
+  for (const [face, normal] of unique) {
     if (face === "R") columns.x = normal;
     if (face === "L") columns.x = normal.map(value => -value) as Vec3;
     if (face === "U") columns.y = normal;
@@ -96,12 +87,23 @@ export function orientationFromFaceCenters(observations: FaceCenterObservation[]
     if (face === "F") columns.z = normal;
     if (face === "B") columns.z = normal.map(value => -value) as Vec3;
   }
-  const known = Object.entries(columns).filter((entry): entry is ["x"|"y"|"z", Vec3] => Boolean(entry[1]));
+  const known = Object.entries(columns).filter(([, value]) => value !== undefined) as ["x"|"y"|"z", Vec3][];
+  if (known.length < 2) return null;
   for (let i=0;i<known.length;i++) for (let j=i+1;j<known.length;j++) {
     const dot = known[i][1].reduce((sum,value,index)=>sum+value*known[j][1][index],0);
     if (dot !== 0) return null;
   }
+
+  const cross = (a: Vec3, b: Vec3): Vec3 => [
+    a[1]*b[2]-a[2]*b[1],
+    a[2]*b[0]-a[0]*b[2],
+    a[0]*b[1]-a[1]*b[0],
+  ];
+  if (!columns.x && columns.y && columns.z) columns.x = cross(columns.y, columns.z);
+  if (!columns.y && columns.z && columns.x) columns.y = cross(columns.z, columns.x);
+  if (!columns.z && columns.x && columns.y) columns.z = cross(columns.x, columns.y);
   if (!columns.x || !columns.y || !columns.z) return null;
+
   const matrix: OrientationMatrix = [
     [columns.x[0], columns.y[0], columns.z[0]],
     [columns.x[1], columns.y[1], columns.z[1]],
