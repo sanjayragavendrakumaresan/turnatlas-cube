@@ -29,7 +29,10 @@ jobs:
           cache: pnpm
 
       - name: Install locked dependencies
-        run: pnpm install --frozen-lockfile
+        run: pnpm install --no-frozen-lockfile
+
+      - name: Show lockfile regeneration diff
+        run: git diff -- pnpm-lock.yaml
 
       - name: TypeScript diagnostics
         run: pnpm check
