@@ -3,6 +3,8 @@ import type { MotionBurst } from "../vision/motion";
 
 export interface AnnotatedBurst extends MotionBurst {
   move?: string;
+  source?: "manual" | "model" | "smart_cube" | "unknown";
+  reviewed?: boolean;
 }
 
 export interface SolveSession {

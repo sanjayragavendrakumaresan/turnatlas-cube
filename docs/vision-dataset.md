@@ -1,39 +1,60 @@
 # Vision dataset intake
 
-TurnAtlas reconstructs chronological moves performed in a video. A cube-photo dataset or cube detector alone is not sufficient for that task.
+TurnAtlas reconstructs chronological moves performed in a video. A cube-photo dataset or object detector alone cannot train the complete move-reconstruction system.
 
-## Priority corpus for evaluation research
+## Best-matched public research corpus
 
 - **Cubed Solve Captures (cubed-core/cubed-data-v1)** — https://huggingface.co/datasets/cubed-core/cubed-data-v1
-- The dataset card describes 35 self-recorded GAN 12 ui smart-cube captures, portrait 1080×1920 H.264 at approximately 120 fps, paired with BLE move logs, phone IMU samples, and replay-verified scramble records.
-- The card describes this as a corpus rather than a benchmark; it does not assign train/validation/test splits.
-- Before downloading or using it, verify the current dataset license, access terms, redistribution restrictions, file layout, and attribution requirements. Do not assume the repository MIT license covers external data.
-- Smart-cube BLE moves are ground-truth labels for evaluation/training, not inputs to the camera-only model. Keep BLE/IMU fields out of model inputs when evaluating video-only reconstruction to avoid leakage.
+- The dataset card describes 35 phone-video captures of a GAN 12 ui smart cube, portrait 1080×1920 H.264 at approximately 120 fps, paired with smart-cube BLE move logs, phone IMU data, and scramble information. The complete download is approximately 3.15 GB.
+- The dataset is a small research corpus, not a broad multi-solver benchmark. It is highly specific to its recording setup; do not treat results on it as evidence of general camera/lighting/cube robustness.
+- The dataset card declares CC BY-SA 4.0. The per-recording rights record and current dataset card are authoritative; inspect them before using or redistributing an individual clip.
+- BLE logs are labels/reference evidence only. Never provide them to a camera-only inference run: doing so leaks the answer into the input.
 
-## Secondary visual detection datasets
+## Secondary visual-only data
 
-These can help bootstrap cube/face localization, but do not contain chronological move labels:
+The Hugging Face dataset **Alabi-Ayobami/rubiks-cube-obb** (https://huggingface.co/datasets/Alabi-Ayobami/rubiks-cube-obb) contains 148 annotated cube images under an MIT dataset card. It may help prototype cube localization, but it is not solve video, has no chronological turn labels, and its five-image validation set is too small for a meaningful generalization claim.
 
-- **Alabi-Ayobami/rubiks-cube-obb** — 148 annotated images; MIT dataset card. Its validation set is extremely small and shares scenery with training, so it is not a robust generalization benchmark.
-- **Roboflow rubiks-pose-2pat0** — 99 images, CC BY 4.0; cube keypoints.
-- **Roboflow rubik-s-cube-faces** — face-detection imagery, CC BY 4.0 according to its public card.
-
-Do not bundle model weights or copy assets until licenses and provenance have been verified independently.
+Do not add other image datasets, model weights, or calibration files to this repository until their exact source, license, and provenance have been checked.
 
 ## Data needed from the project owner
 
-Please provide 10–20 representative solve clips initially, either recorded by you or clips you have permission to use:
+Please start with 2–5 representative recordings (we can expand to 10–20 after validating the annotation workflow):
 
-- Original unedited camera video, preferably 50/60 fps or higher, with the cube fully visible.
-- Exact scramble / verified initial state.
-- Exact chronological move sequence from a smart-cube log if available, otherwise a carefully checked manual reconstruction.
-- Camera view (top-down, front, oblique), puzzle type, cube model, frame rate, and whether inspection/setup are included.
-- Confirmation that the clip and labels may be used for local research/model evaluation. Keep faces and unrelated bystanders out of frame.
+- Original, unedited camera video, ideally 120 fps; 60 fps is still useful for initial UI and timeline validation. Keep the entire cube visible, focused, and well lit.
+- Exact scramble / verified starting state.
+- Exact chronological move sequence, preferably from a smart-cube log. A carefully checked manual transcript is also useful.
+- Approximate start/end time for each move if no smart-cube timestamps are available.
+- Camera view (top-down, front, oblique), cube model, frame rate, and whether inspection/setup is included.
+- Confirmation that the clip and labels may be used for local research and model evaluation. Avoid faces and unrelated bystanders.
 
-These initial samples validate the pipeline and expose failure modes; they are not enough to claim broad accuracy. Split by recording/session/solver, not adjacent frames, to avoid leakage. Hold out complete videos for testing.
+These first samples validate data intake and expose failure modes; they are not enough to claim broad accuracy. Split by entire recording/session/solver, not adjacent frames. Hold out complete videos for evaluation.
 
-## Annotation format proposal
+## Annotation sidecar format
 
-Use one JSON record per recording with `video` (relative path and SHA-256), `fps`, `width`, `height`, `camera_view`, `puzzle: 3x3`, optional `scramble`, chronological `moves` (`notation`, `start_ms`, `end_ms`, `source`, `verified`), `consent`, and an optional `split` (`train`, `validation`, `test`).
+The report's **Import transcript JSON** action accepts a sidecar shaped like this:
 
-Do not place private recordings, derived frames, or labels in the public repo by default. Keep a local data directory ignored by Git.
+```json
+{
+  "video": "solve-01.mp4",
+  "fps": 120,
+  "width": 1080,
+  "height": 1920,
+  "camera_view": "oblique",
+  "puzzle": "3x3",
+  "scramble": "R U R'",
+  "moves": [
+    {
+      "notation": "F2",
+      "start_ms": 1200,
+      "end_ms": 1320,
+      "source": "smart_cube",
+      "verified": true
+    }
+  ],
+  "consent": "Recorded by the contributor for local research."
+}
+```
+
+Supported move sources are `smart_cube`, `manual`, and `other`. Each row needs one standard face turn, integer millisecond timestamps, and a boolean `verified` field. Unverified annotations remain visible but are not applied to the 3D replay until a person labels them. The filename is shown as a pairing warning only; this importer does not prove that the sidecar belongs to the selected video.
+
+Do not place private recordings, derived frames, BLE logs, or labels in the public repo by default. Keep research data in a local, git-ignored directory.
