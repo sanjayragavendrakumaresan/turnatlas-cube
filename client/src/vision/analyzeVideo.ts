@@ -1,9 +1,11 @@
 import type { MotionBurst, MotionSample } from "./motion";
+import { detectStickerCandidates, type StickerFrameObservation } from "./stickers";
 
 export interface VideoScanResult {
   durationSeconds: number;
   sampledFrames: number;
   bursts: MotionBurst[];
+  stickerFrames: StickerFrameObservation[];
 }
 
 export type ProgressCallback = (progress: number) => void;
@@ -87,13 +89,20 @@ export async function analyzeVideoFile(
     for (let time = from; time < to; time += step) times.push(time);
     times.push(to);
 
-    const canvas = document.createElement("canvas");
-    canvas.width = 40;
-    canvas.height = 40;
-    const context = canvas.getContext("2d", { willReadFrequently: true });
-    if (!context) throw new Error("This browser could not create a local video sampling canvas.");
+    const motionCanvas = document.createElement("canvas");
+    motionCanvas.width = 40;
+    motionCanvas.height = 40;
+    const motionContext = motionCanvas.getContext("2d", { willReadFrequently: true });
+    if (!motionContext) throw new Error("This browser could not create a local video sampling canvas.");
+
+    const stickerCanvas = document.createElement("canvas");
+    stickerCanvas.width = 320;
+    stickerCanvas.height = Math.max(8, Math.round(320 * video.videoHeight / video.videoWidth));
+    const stickerContext = stickerCanvas.getContext("2d", { willReadFrequently: true });
+    if (!stickerContext) throw new Error("This browser could not create the sticker analysis canvas.");
 
     const samples: MotionSample[] = [];
+    const stickerFrames: StickerFrameObservation[] = [];
     for (let index = 0; index < times.length; index++) {
       const targetTime = times[index];
       if (Math.abs(video.currentTime - targetTime) > 0.01) {
@@ -101,13 +110,22 @@ export async function analyzeVideoFile(
         video.currentTime = targetTime;
         await seeked;
       }
-      context.drawImage(video, 0, 0, canvas.width, canvas.height);
-      samples.push({ timeSeconds: targetTime, grayscale: toGrayscale(context.getImageData(0, 0, canvas.width, canvas.height)) });
+      motionContext.drawImage(video, 0, 0, motionCanvas.width, motionCanvas.height);
+      samples.push({ timeSeconds: targetTime, grayscale: toGrayscale(motionContext.getImageData(0, 0, motionCanvas.width, motionCanvas.height)) });
+
+      // Run colour-region proposals at ~3.5 fps, independently of the coarse motion scan.
+      if (index % 2 === 0 || index === times.length - 1) {
+        stickerContext.drawImage(video, 0, 0, stickerCanvas.width, stickerCanvas.height);
+        stickerFrames.push({
+          timeSeconds: targetTime,
+          candidates: detectStickerCandidates(stickerContext.getImageData(0, 0, stickerCanvas.width, stickerCanvas.height)),
+        });
+      }
       if (index % 4 === 0 || index === times.length - 1) onProgress((index + 1) / times.length);
     }
 
     const bursts = await findBurstsInWorker(samples);
-    return { durationSeconds, sampledFrames: samples.length, bursts };
+    return { durationSeconds, sampledFrames: samples.length, bursts, stickerFrames };
   } finally {
     video.pause();
     video.removeAttribute("src");
