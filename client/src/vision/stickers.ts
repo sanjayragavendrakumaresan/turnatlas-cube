@@ -153,11 +153,20 @@ export function detectStickerCandidates(image: ImageData): StickerCandidate[] {
 }
 
 /**
- * Groups similarly sized, nearby colour patches into a provisional cube ROI.
- * This is deliberately not a face detector: it only narrows the region that
- * later geometric face/grid detection should inspect.
+ * Groups nearby sticker-like colour patches into a conservative cube proposal.
+ *
+ * The previous implementation used a fixed 0.19-frame neighbour radius. At
+ * 480x853 that joined objects more than 160px apart, so hands, clothing and
+ * background patches could win simply by producing more colour components.
+ * Neighbour distance is now tied to the observed patch size, clusters are
+ * bounded, and a temporal prior prevents the ROI jumping to a distant object.
+ *
+ * This remains a coarse ROI proposal, not a cube/face/move detector.
  */
-export function detectCubeRegion(candidates: StickerCandidate[]): CubeRegionCandidate | null {
+export function detectCubeRegion(
+  candidates: StickerCandidate[],
+  previousRegion?: CubeRegionCandidate | null,
+): CubeRegionCandidate | null {
   if (candidates.length < 4) return null;
   const eligible = candidates.map((candidate, index) => ({ candidate, index })).filter(({ candidate }) => {
     const aspect = candidate.width / Math.max(candidate.height, 1e-6);
@@ -165,6 +174,12 @@ export function detectCubeRegion(candidates: StickerCandidate[]): CubeRegionCand
     return aspect >= 0.55 && aspect <= 1.8 && area <= 0.014 && candidate.confidence >= 0.45;
   });
   if (eligible.length < 4) return null;
+
+  const distanceLimit = (a: StickerCandidate, b: StickerCandidate) => {
+    const aSize = Math.max(a.width, a.height);
+    const bSize = Math.max(b.width, b.height);
+    return Math.max(0.035, Math.min(0.085, Math.max(aSize, bSize) * 2.8));
+  };
 
   const visited = new Set<number>();
   const clusters: Array<Array<{ candidate: StickerCandidate; index: number }>> = [];
@@ -180,7 +195,7 @@ export function detectCubeRegion(candidates: StickerCandidate[]): CubeRegionCand
         if (visited.has(next.index)) continue;
         const nx = next.candidate.x + next.candidate.width / 2;
         const ny = next.candidate.y + next.candidate.height / 2;
-        if (Math.hypot(cx - nx, cy - ny) <= 0.19) {
+        if (Math.hypot(cx - nx, cy - ny) <= distanceLimit(current, next.candidate)) {
           visited.add(next.index);
           cluster.push(next);
         }
@@ -190,24 +205,64 @@ export function detectCubeRegion(candidates: StickerCandidate[]): CubeRegionCand
   }
   if (!clusters.length) return null;
 
-  const score = (cluster: typeof clusters[number]) => {
-    const colors = new Set(cluster.map(item => item.candidate.color)).size;
+  const describe = (cluster: typeof clusters[number]) => {
     const left = Math.min(...cluster.map(item => item.candidate.x));
     const top = Math.min(...cluster.map(item => item.candidate.y));
     const right = Math.max(...cluster.map(item => item.candidate.x + item.candidate.width));
     const bottom = Math.max(...cluster.map(item => item.candidate.y + item.candidate.height));
-    const area = (right - left) * (bottom - top);
-    return cluster.length + colors * 0.35 - area * 2;
+    const width = right - left;
+    const height = bottom - top;
+    const colors = new Set(cluster.map(item => item.candidate.color)).size;
+    const area = width * height;
+    const centerX = left + width / 2;
+    const centerY = top + height / 2;
+    return { left, top, right, bottom, width, height, colors, area, centerX, centerY };
   };
-  const best = clusters.sort((a, b) => score(b) - score(a))[0];
-  const left = Math.max(0, Math.min(...best.map(item => item.candidate.x)) - 0.025);
-  const top = Math.max(0, Math.min(...best.map(item => item.candidate.y)) - 0.025);
-  const right = Math.min(1, Math.max(...best.map(item => item.candidate.x + item.candidate.width)) + 0.025);
-  const bottom = Math.min(1, Math.max(...best.map(item => item.candidate.y + item.candidate.height)) + 0.025);
-  const colors = new Set(best.map(item => item.candidate.color)).size;
+
+  const plausible = clusters.map(cluster => ({ cluster, bounds: describe(cluster) }))
+    .filter(({ cluster, bounds }) =>
+      bounds.width >= 0.055 && bounds.height >= 0.055 &&
+      bounds.width <= 0.34 && bounds.height <= 0.34 &&
+      bounds.area <= 0.095 &&
+      bounds.width / Math.max(bounds.height, 1e-6) >= 0.45 &&
+      bounds.width / Math.max(bounds.height, 1e-6) <= 2.2 &&
+      bounds.colors >= 2 &&
+      cluster.length <= 18
+    );
+  if (!plausible.length) return null;
+
+  const previousCenter = previousRegion
+    ? { x: previousRegion.x + previousRegion.width / 2, y: previousRegion.y + previousRegion.height / 2 }
+    : null;
+
+  const ranked = plausible.map(item => {
+    const { cluster, bounds } = item;
+    const meanConfidence = cluster.reduce((sum, entry) => sum + entry.candidate.confidence, 0) / cluster.length;
+    const colourScore = Math.min(1, (bounds.colors - 1) / 3);
+    const countScore = Math.min(1, cluster.length / 9);
+    const compactScore = Math.max(0, 1 - Math.abs(bounds.area - 0.035) / 0.095);
+    const continuityDistance = previousCenter
+      ? Math.hypot(bounds.centerX - previousCenter.x, bounds.centerY - previousCenter.y)
+      : 0;
+    const continuityScore = previousCenter ? Math.max(0, 1 - continuityDistance / 0.18) : 0.5;
+    return { ...item, continuityDistance, score:
+      countScore * 0.32 + colourScore * 0.28 + meanConfidence * 0.18 +
+      compactScore * 0.12 + continuityScore * 0.10
+    };
+  }).filter(item => !previousCenter || item.continuityDistance <= 0.18)
+    .sort((a, b) => b.score - a.score);
+
+  const best = ranked[0];
+  if (!best || best.score < 0.48) return null;
+
+  const padding = 0.018;
+  const left = Math.max(0, best.bounds.left - padding);
+  const top = Math.max(0, best.bounds.top - padding);
+  const right = Math.min(1, best.bounds.right + padding);
+  const bottom = Math.min(1, best.bounds.bottom + padding);
   return {
     x: left, y: top, width: right - left, height: bottom - top,
-    confidence: Math.round(Math.min(0.95, 0.35 + best.length * 0.055 + colors * 0.035) * 100) / 100,
-    candidateIndices: best.map(item => item.index),
+    confidence: Math.round(Math.min(0.9, best.score) * 100) / 100,
+    candidateIndices: best.cluster.map(item => item.index),
   };
 }
