@@ -26,6 +26,28 @@ describe("sticker colour proposals", () => {
     expect(candidates.every(item => item.x >= 0 && item.x < 1 && item.width > 0 && item.x + item.width <= 1.001)).toBe(true);
   });
 
+  it("keeps touching stickers of different colours as separate components", () => {
+    const width = 90;
+    const height = 50;
+    const data = new Uint8ClampedArray(width * height * 4);
+    for (let i = 0; i < width * height; i++) {
+      data[i * 4] = 25; data[i * 4 + 1] = 25; data[i * 4 + 2] = 25; data[i * 4 + 3] = 255;
+    }
+    const tiles: Array<[number, [number, number, number]]> = [
+      [10, [230, 30, 25]], [24, [245, 125, 20]], [38, [240, 220, 25]],
+      [52, [25, 190, 55]], [66, [30, 80, 225]],
+    ];
+    for (const [left, color] of tiles) {
+      for (let y = 16; y < 30; y++) for (let x = left; x < left + 14; x++) {
+        const offset = (y * width + x) * 4;
+        data[offset] = color[0]; data[offset + 1] = color[1]; data[offset + 2] = color[2];
+      }
+    }
+    const candidates = detectStickerCandidates({ width, height, data } as ImageData);
+    expect(candidates).toHaveLength(5);
+    expect(candidates.map(item => item.color)).toEqual(["red", "orange", "yellow", "green", "blue"]);
+  });
+
   it("ignores neutral backgrounds and undersized colour noise", () => {
     const image = imageWithPatches();
     expect(detectStickerCandidates(image)).toHaveLength(3);
