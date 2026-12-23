@@ -53,4 +53,34 @@ describe("provisional cube region grouping", () => {
   it("does not claim a cube region from fewer than four patches", () => {
     expect(detectCubeRegion(grid.slice(0, 3))).toBeNull();
   });
+
+  it("keeps tracking the nearby cube instead of jumping to a distant colourful cluster", () => {
+    const first = detectCubeRegion(grid);
+    expect(first).not.toBeNull();
+    const distantCluster: StickerCandidate[] = Array.from({ length: 6 }, (_, index) => ({
+      x: 0.72 + (index % 3) * 0.035,
+      y: 0.78 + Math.floor(index / 3) * 0.035,
+      width: 0.02,
+      height: 0.02,
+      color: (["orange", "yellow", "blue"] as const)[index % 3],
+      confidence: 0.9,
+    }));
+    const tracked = detectCubeRegion([...grid, ...distantCluster], first);
+    expect(tracked).not.toBeNull();
+    expect(tracked!.x).toBeLessThan(0.6);
+    expect(tracked!.y).toBeLessThan(0.7);
+  });
+
+  it("rejects a region that suddenly appears far from the previous cube location", () => {
+    const previous = detectCubeRegion(grid);
+    const distantOnly: StickerCandidate[] = Array.from({ length: 6 }, (_, index) => ({
+      x: 0.72 + (index % 3) * 0.035,
+      y: 0.78 + Math.floor(index / 3) * 0.035,
+      width: 0.02,
+      height: 0.02,
+      color: (["orange", "yellow", "blue"] as const)[index % 3],
+      confidence: 0.9,
+    }));
+    expect(detectCubeRegion(distantOnly, previous)).toBeNull();
+  });
 });
