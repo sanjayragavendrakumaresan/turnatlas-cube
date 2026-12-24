@@ -3,9 +3,9 @@ Open-source browser-based Rubik’s Cube video solve reconstruction and move-by-
 
 ## Current prototype
 
-The current browser-only prototype accepts short local 3×3 solve videos, samples frames locally, highlights image-change intervals, allows manual move labels and timestamp edits, and replays the reviewed labels on a 3D cube. It includes cube notation/state logic and a responsive review UI.
+The browser-only prototype reads a short local video, looks for 3×3 faces and sticker colours, and, if you enter the scramble, suggests the first turns for you to check. It also supports manual move labels and 3D replay.
 
-**Important:** image-change intervals are not recognized cube turns. The prototype does not yet detect cube pose/facelets or automatically reconstruct a performed move sequence. Hand movement, camera shake, and lighting changes can trigger candidates. No accuracy claim is made. A usable recognition system still needs labeled clips, a vision model, and held-out sequence-level evaluation. Clips stay in the browser and are not used for training by default; do not commit private footage.
+**Automatic reconstruction does not work yet.** On the one labelled recording it was measured on, it got through 5 of 91 quarter turns before losing track, and no held-out video has been evaluated. See [the evaluation](docs/reconstruction-evaluation.md). Clips stay in the browser; do not commit private footage.
 
 ## Run locally
 

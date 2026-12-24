@@ -1,6 +1,6 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import type { MotionBurst } from "../vision/motion";
-import type { StickerFrameObservation } from "../vision/stickers";
+import type { ReconstructionSummary } from "../vision/inference/messages";
 
 export interface AnnotatedBurst extends MotionBurst {
   move?: string;
@@ -19,14 +19,14 @@ export interface SolveSession {
   confirmsSingleCube: boolean;
   bursts: AnnotatedBurst[];
   sampledFrames: number;
-  stickerFrames: StickerFrameObservation[];
+  reconstruction: ReconstructionSummary | null;
 }
 
 interface SolveSessionContextValue {
   session: SolveSession;
   chooseFile: (file: File | null) => void;
   updateSession: (updates: Partial<SolveSession>) => void;
-  setBursts: (bursts: MotionBurst[], sampledFrames: number, stickerFrames?: StickerFrameObservation[]) => void;
+  setBursts: (bursts: MotionBurst[], sampledFrames: number, reconstruction?: ReconstructionSummary | null) => void;
 }
 
 const initialSession: SolveSession = {
@@ -40,7 +40,7 @@ const initialSession: SolveSession = {
   confirmsSingleCube: false,
   bursts: [],
   sampledFrames: 0,
-  stickerFrames: [],
+  reconstruction: null,
 };
 
 const SolveSessionContext = createContext<SolveSessionContextValue | null>(null);
@@ -64,12 +64,12 @@ export function SolveSessionProvider({ children }: { children: ReactNode }) {
     setSession(current => ({ ...current, ...updates }));
   };
 
-  const setBursts = (bursts: MotionBurst[], sampledFrames: number, stickerFrames: StickerFrameObservation[] = []) => {
+  const setBursts = (bursts: MotionBurst[], sampledFrames: number, reconstruction: ReconstructionSummary | null = null) => {
     setSession(current => ({
       ...current,
       bursts: bursts.map(burst => ({ ...burst })),
       sampledFrames,
-      stickerFrames,
+      reconstruction,
     }));
   };
 

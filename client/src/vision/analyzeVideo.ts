@@ -1,11 +1,12 @@
 import type { MotionBurst, MotionSample } from "./motion";
-import { detectCubeRegion, detectStickerCandidates, type StickerFrameObservation } from "./stickers";
+import type { ReconstructionSummary } from "./inference/messages";
+import { reconstructFromVideo } from "./reconstructVideo";
 
 export interface VideoScanResult {
   durationSeconds: number;
   sampledFrames: number;
   bursts: MotionBurst[];
-  stickerFrames: StickerFrameObservation[];
+  reconstruction: ReconstructionSummary;
 }
 
 export type ProgressCallback = (progress: number) => void;
@@ -57,6 +58,7 @@ export async function analyzeVideoFile(
   startSeconds: number,
   endSeconds: number,
   onProgress: ProgressCallback = () => undefined,
+  scramble = "",
 ): Promise<VideoScanResult> {
   if (!file.type.startsWith("video/")) throw new Error("Choose a video file to continue.");
   const objectUrl = URL.createObjectURL(file);
@@ -86,37 +88,25 @@ export async function analyzeVideoFile(
     const motionContext = motionCanvas.getContext("2d", { willReadFrequently: true });
     if (!motionContext) throw new Error("This browser could not create a local video sampling canvas.");
 
-    const stickerCanvas = document.createElement("canvas");
-    stickerCanvas.width = 480;
-    stickerCanvas.height = Math.max(8, Math.round(480 * video.videoHeight / video.videoWidth));
-    const stickerContext = stickerCanvas.getContext("2d", { willReadFrequently: true });
-    if (!stickerContext) throw new Error("This browser could not create the sticker analysis canvas.");
-
+    const seek = async (time: number) => {
+      if (Math.abs(video.currentTime - time) <= 0.01) return;
+      const seeked = waitForEvent(video, "seeked");
+      video.currentTime = time;
+      await seeked;
+    };
     const samples: MotionSample[] = [];
-    const stickerFrames: StickerFrameObservation[] = [];
-    let previousCubeRegion: StickerFrameObservation["cubeRegion"] = null;
     for (let index = 0; index < times.length; index++) {
       const targetTime = times[index];
-      if (Math.abs(video.currentTime - targetTime) > 0.01) {
-        const seeked = waitForEvent(video, "seeked");
-        video.currentTime = targetTime;
-        await seeked;
-      }
+      await seek(targetTime);
       motionContext.drawImage(video, 0, 0, motionCanvas.width, motionCanvas.height);
       samples.push({ timeSeconds: targetTime, grayscale: toGrayscale(motionContext.getImageData(0, 0, motionCanvas.width, motionCanvas.height)) });
 
-      if (index % 2 === 0 || index === times.length - 1) {
-        stickerContext.drawImage(video, 0, 0, stickerCanvas.width, stickerCanvas.height);
-        const candidates = detectStickerCandidates(stickerContext.getImageData(0, 0, stickerCanvas.width, stickerCanvas.height));
-        const cubeRegion = detectCubeRegion(candidates, previousCubeRegion);
-        if (cubeRegion) previousCubeRegion = cubeRegion;
-        stickerFrames.push({ timeSeconds: targetTime, candidates, cubeRegion });
-      }
-      if (index % 4 === 0 || index === times.length - 1) onProgress((index + 1) / times.length);
+      if (index % 4 === 0 || index === times.length - 1) onProgress(0.15 * (index + 1) / times.length);
     }
 
     const bursts = await findBurstsInWorker(samples);
-    return { durationSeconds, sampledFrames: samples.length, bursts, stickerFrames };
+    const reconstruction = await reconstructFromVideo(video, from, to, scramble, seek, p => onProgress(0.15 + 0.85 * p));
+    return { durationSeconds, sampledFrames: samples.length, bursts, reconstruction };
   } finally {
     video.pause();
     video.removeAttribute("src");

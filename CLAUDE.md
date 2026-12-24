@@ -17,31 +17,28 @@ TurnAtlas Cube is intended to reconstruct a 3×3 Rubik's Cube solve from **one o
 
 ## What actually works today
 
-1. The browser accepts a local video and decodes/samples it in the browser.
-2. `client/src/vision/motion.ts` detects generic frame-to-frame image-change bursts.
-3. `client/src/vision/stickers.ts` heuristically finds compact saturated colour patches and proposes a coarse region by clustering nearby patches.
-4. The report displays the source video, patch overlays, provisional region, and generic motion candidates.
-5. A human can manually label motion candidates with standard face-turn notation, review them, and see the reviewed sequence replayed on a Three.js cube.
-6. Cube notation/state transitions, timestamped transcript validation, replay, and camera-orientation math have unit tests.
+1. The browser accepts a local video and samples it locally.
+2. `client/src/vision/facelets/` finds 3×3 face grids and reads sticker colours. Coverage is low; see `docs/reconstruction-evaluation.md`.
+3. `client/src/vision/inference/` suggests moves from those readings and a user scramble, then abstains. On the one labelled clip it commits 5 of 91 turns.
+4. The report shows the face overlay and the suggestions. Suggestions are unreviewed until a person confirms them.
+5. Manual labelling, review and 3D replay.
 
 ## What does NOT work yet — do not claim otherwise
 
-- There is **no automatic Rubik's Cube face detector**.
-- There is **no 3×3 facelet grid extraction or sticker-to-face assignment**.
-- There is **no robust camera-relative cube pose/orientation estimator connected to the video pipeline**.
-- There is **no automatic move classifier or video-only solve reconstruction**.
-- A green region rectangle is only an ROI proposal. Coloured rectangles are colour blobs, not verified stickers.
-- Motion bursts are not cube turns; hands, lighting, camera movement, and background changes can trigger them.
-- The default 3D cube is a reference/solved state unless a verified scramble and reviewed move sequence are supplied.
-- Synthetic unit tests passing does not establish performance on the user's real phone video.
-
-The current UI intentionally says “not reconstructed yet” and labels motion candidates as not classified as moves. Preserve this honesty until a tested inference pipeline exists.
+- There is **no working video-only solve reconstruction**.
+- **No held-out video** has been evaluated; all numbers come from one recording.
+- Face grids are missing from most frames.
+- Full cube pose is rarely available, unvalidated on video, and not shown in the app.
+- The starting state cannot be read from video; without a scramble there are no suggestions.
+- Turns in progress are not modelled.
+- Motion bursts are not cube turns.
 
 ## Architecture map
 
-- `client/src/vision/analyzeVideo.ts`: browser video decode, frame sampling, calls motion and colour heuristics.
+- `client/src/vision/analyzeVideo.ts`: browser video decode, motion sampling, then cube analysis via `reconstructVideo.ts` and `workers/reconstruct.worker.ts`.
+- `scripts/vision/`: evaluation tools. Only these may read ground-truth labels.
 - `client/src/vision/motion.ts` and `client/src/workers/motion.worker.ts`: generic image-change burst detection.
-- `client/src/vision/stickers.ts`: HSV colour segmentation and provisional region grouping.
+- `client/src/vision/stickers.ts`: the earlier colour-blob heuristic; no longer called by the app, kept with its tests.
 - `client/src/vision/stickers.test.ts`: synthetic segmentation and region-grouping tests.
 - `client/src/pages/Upload.tsx`: upload and scan flow.
 - `client/src/pages/Report.tsx`: video/report UI, overlays, manual move review, synchronized replay.
@@ -117,4 +114,6 @@ pnpm build:static
 
 ## Immediate next task
 
-Do not spend another iteration tweaking HSV thresholds blindly. Start by adding an inspectable, reproducible test fixture from a consented sample clip (or a small set of manually extracted frames with known sticker polygons). Then implement and evaluate cube geometry/face-plane localization independently of move inference. The current colour-blob clustering is not a sufficient foundation for automatic solve reconstruction.
+1. Get more labelled recordings (different sessions, people, cubes) and keep some entirely untouched.
+2. Raise face coverage, likely with a learned sticker/face detector trained on synthetic renders plus separate real data. State model size, licence and browser cost first.
+3. Model mid-turn frames (detect the rotating layer) instead of discarding them.
