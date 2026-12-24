@@ -1,0 +1,241 @@
+{
+ "note": "Hand labels made by viewing the frames; image pixel coordinates in the 540x960 fixture. Development-half frames only.",
+ "frames": [
+  {
+   "image": "gtd1-f1080.png",
+   "sourceFrame": 1080,
+   "faces": [
+    {
+     "face": "top",
+     "cells": [
+      {
+       "x": 260.0,
+       "y": 463.3,
+       "color": "green"
+      },
+      {
+       "x": 315.0,
+       "y": 458.3,
+       "color": "yellow"
+      },
+      {
+       "x": 373.3,
+       "y": 456.7,
+       "color": "red"
+      },
+      {
+       "x": 208.3,
+       "y": 496.7,
+       "color": "red"
+      },
+      {
+       "x": 261.7,
+       "y": 498.3,
+       "color": "yellow"
+      },
+      {
+       "x": 328.3,
+       "y": 498.3,
+       "color": "orange"
+      },
+      {
+       "x": 166.7,
+       "y": 530.0,
+       "color": "green"
+      },
+      {
+       "x": 208.3,
+       "y": 540.0,
+       "color": "orange"
+      },
+      {
+       "x": 265.0,
+       "y": 548.3,
+       "color": "blue"
+      }
+     ]
+    }
+   ]
+  },
+  {
+   "image": "gtd1-f1440.png",
+   "sourceFrame": 1440,
+   "faces": [
+    {
+     "face": "top",
+     "cells": [
+      {
+       "x": 181.7,
+       "y": 481.7,
+       "color": "white"
+      },
+      {
+       "x": 253.3,
+       "y": 481.7,
+       "color": "red"
+      },
+      {
+       "x": 316.7,
+       "y": 485.0,
+       "color": "green"
+      },
+      {
+       "x": 200.0,
+       "y": 513.3,
+       "color": "green"
+      },
+      {
+       "x": 276.7,
+       "y": 515.0,
+       "color": "yellow"
+      },
+      {
+       "x": 350.0,
+       "y": 513.3,
+       "color": "yellow"
+      },
+      {
+       "x": 226.7,
+       "y": 551.7,
+       "color": "blue"
+      },
+      {
+       "x": 311.7,
+       "y": 550.0,
+       "color": "orange"
+      },
+      {
+       "x": 385.0,
+       "y": 548.3,
+       "color": "blue"
+      }
+     ]
+    },
+    {
+     "face": "front",
+     "cells": [
+      {
+       "x": 230.0,
+       "y": 610.0,
+       "color": "yellow"
+      },
+      {
+       "x": 318.3,
+       "y": 603.3,
+       "color": "blue"
+      },
+      {
+       "x": 393.3,
+       "y": 606.7,
+       "color": "yellow"
+      },
+      {
+       "x": 213.3,
+       "y": 673.3,
+       "color": "yellow"
+      },
+      {
+       "x": 300.0,
+       "y": 668.3,
+       "color": "blue"
+      },
+      {
+       "x": 383.3,
+       "y": 656.7,
+       "color": "yellow"
+      },
+      null,
+      null,
+      null
+     ]
+    }
+   ]
+  },
+  {
+   "image": "gtd1-f1560.png",
+   "sourceFrame": 1560,
+   "faces": [
+    {
+     "face": "top",
+     "cells": [
+      {
+       "x": 213.3,
+       "y": 463.3,
+       "color": "blue"
+      },
+      {
+       "x": 280.0,
+       "y": 470.0,
+       "color": "orange"
+      },
+      {
+       "x": 346.7,
+       "y": 480.0,
+       "color": "blue"
+      },
+      {
+       "x": 230.0,
+       "y": 505.0,
+       "color": "yellow"
+      },
+      {
+       "x": 305.0,
+       "y": 510.0,
+       "color": "yellow"
+      },
+      {
+       "x": 376.7,
+       "y": 518.3,
+       "color": "green"
+      },
+      {
+       "x": 255.0,
+       "y": 551.7,
+       "color": "blue"
+      },
+      {
+       "x": 338.3,
+       "y": 558.3,
+       "color": "yellow"
+      },
+      {
+       "x": 408.3,
+       "y": 563.3,
+       "color": "green"
+      }
+     ]
+    },
+    {
+     "face": "front",
+     "cells": [
+      {
+       "x": 256.7,
+       "y": 616.7,
+       "color": "red"
+      },
+      {
+       "x": 340.0,
+       "y": 616.7,
+       "color": "green"
+      },
+      {
+       "x": 403.3,
+       "y": 621.7,
+       "color": "orange"
+      },
+      null,
+      {
+       "x": 310.0,
+       "y": 671.7,
+       "color": "blue"
+      },
+      null,
+      null,
+      null,
+      null
+     ]
+    }
+   ]
+  }
+ ]
+}

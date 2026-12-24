@@ -1,0 +1,15 @@
+The gtd1-f*.png images in this directory are adaptations of
+"gtD1s_decoder-demo-clip_f3919-f9722.mp4"
+
+Creator: Manas (https://github.com/KingBobJoeIV)
+Copyright: 2026 Manas
+Source: https://github.com/KingBobJoeIV/cubed-core/releases/tag/v1.0.0
+
+Licensed under Creative Commons Attribution-ShareAlike 4.0 International
+(CC BY-SA 4.0): https://creativecommons.org/licenses/by-sa/4.0/
+
+Changes made: single frames extracted, downscaled from 1080x1920 to 540x960,
+and the areas above and below the cube painted black. These images are
+distributed under CC BY-SA 4.0, not under this repository's MIT licence.
+
+labels.json was written by hand for TurnAtlas by looking at these images.
