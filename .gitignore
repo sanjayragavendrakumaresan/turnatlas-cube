@@ -115,3 +115,4 @@ client/public/__manus__/version.json
 # Local evaluation videos and labels
 research-data/
 __pycache__/
+*.weights.h5

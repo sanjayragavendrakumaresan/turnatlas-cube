@@ -3,15 +3,17 @@
 import { calibratePalette, classifyColor, DEFAULT_PALETTE, type Rgb } from "../../client/src/vision/facelets/color";
 import { detectFaces } from "../../client/src/vision/facelets/detect";
 import { readFrames } from "./frames";
+import { loadNet } from "./model";
 import { argmaxColor, scoreFace } from "./score";
 import { loadTruth, stateAt } from "./truth";
 
 const [video, truthPath, from = "0", to = "2880", stride = "12"] = process.argv.slice(2);
 const truth = loadTruth(truthPath);
+const net = loadNet();
 const frames: Array<{ frame: number; faces: ReturnType<typeof detectFaces>["faces"] }> = [];
 const samples: Rgb[] = [];
 for await (const { frame, image } of readFrames(video, Number(stride), 540, 960, Number(from), Number(to))) {
-  const { quads, faces } = detectFaces(image);
+  const { quads, faces } = detectFaces(image, net);
   samples.push(...quads.map(quad => quad.rgb));
   frames.push({ frame, faces });
 }

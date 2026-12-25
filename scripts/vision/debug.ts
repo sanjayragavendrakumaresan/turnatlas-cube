@@ -4,6 +4,7 @@ import { mkdirSync } from "node:fs";
 import { detectFaces } from "../../client/src/vision/facelets/detect";
 import type { Point, RgbaImage } from "../../client/src/vision/facelets/types";
 import { readFrames } from "./frames";
+import { loadNet } from "./model";
 
 function line(image: RgbaImage, a: Point, b: Point, color: number[]) {
   const steps = Math.ceil(Math.hypot(b.x - a.x, b.y - a.y)) + 1;
@@ -15,11 +16,12 @@ function line(image: RgbaImage, a: Point, b: Point, color: number[]) {
 }
 
 const [video, out, stride = "120", from = "0", to = "2880"] = process.argv.slice(2);
+const net = loadNet();
 mkdirSync(out, { recursive: true });
 let index = 0;
 let found = 0;
 for await (const { image } of readFrames(video, Number(stride), 540, 960, Number(from), Number(to))) {
-  const { quads, faces } = detectFaces(image);
+  const { quads, faces } = detectFaces(image, net);
   for (const quad of quads) for (let i = 0; i < 4; i++) line(image, quad.corners[i], quad.corners[(i + 1) % 4], [255, 255, 255]);
   faces.forEach((face, f) => {
     for (let i = 0; i < 4; i++) line(image, face.corners[i], face.corners[(i + 1) % 4], f === 0 ? [0, 0, 0] : f === 1 ? [255, 0, 255] : [0, 255, 255]);

@@ -22,6 +22,7 @@ TurnAtlas Cube is intended to reconstruct a 3×3 Rubik's Cube solve from **one o
 3. `client/src/vision/inference/` suggests moves from those readings and a user scramble, then abstains. On the one labelled clip it commits 5 of 91 turns.
 4. The report shows the face overlay and the suggestions. Suggestions are unreviewed until a person confirms them.
 5. Manual labelling, review and 3D replay.
+6. Research only: a small sticker network trained on rendered cubes (`scripts/vision/train`, `MODEL=` in the eval scripts). It raises face coverage but breaks move decoding, so the app does not load it.
 
 ## What does NOT work yet — do not claim otherwise
 
@@ -114,6 +115,6 @@ pnpm build:static
 
 ## Immediate next task
 
-1. Get more labelled recordings (different sessions, people, cubes) and keep some entirely untouched.
-2. Raise face coverage, likely with a learned sticker/face detector trained on synthetic renders plus separate real data. State model size, licence and browser cost first.
-3. Model mid-turn frames (detect the rotating layer) instead of discarding them.
+1. Fix grid placement for network quads: phantom quads on skin shift the 3x3 window. Options: have the network predict a sticker-versus-clutter or grid-position output, render more realistic hands, or require the centre cap. Success means more correct moves than the current 5, not just more coverage.
+2. Get more labelled recordings (different sessions, people, cubes) and keep some entirely untouched.
+3. Model mid-turn frames (detect the rotating layer).

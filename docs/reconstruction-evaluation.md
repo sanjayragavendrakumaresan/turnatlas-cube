@@ -1,4 +1,4 @@
-# Reconstruction evaluation (measured 24 December 2026)
+# Reconstruction evaluation (measured 24-25 December 2026)
 
 **Automatic reconstruction does not work yet.** No held-out solve video has been evaluated.
 
@@ -51,6 +51,45 @@ at 26.7 s. So there are two separate problems:
 
 1. Readings: faces caught mid-turn mix two layers' positions.
 2. Visibility: too many turns pass without a readable face.
+
+## Trained sticker network (not used by the app)
+
+`scripts/vision/train` renders stickerless cubes with random pose, mid-turn
+layers, fingers and blur, and trains a 17,271-parameter network to find
+stickers. No real frame or label is used in training, though the renderer was
+designed after viewing tuned-half frames. It finds 35 of 37 hand-labelled
+stickers on the three fixture frames. Its grids are added only where the
+colour-and-edge detector finds none; spacing, threshold and minimum support were
+chosen on the tuned half.
+
+| Measure | Without network | With network |
+| --- | --- | --- |
+| Frames with a face grid, tuned half | 44.6% | 56.3% |
+| Frames with a face grid, untuned half | 20.1% | 42.6% |
+| Sticker accuracy, untuned half | 96.4% | 93.5% |
+| Frames with a readable face, whole clip | 29.1% | 45.2% |
+| Correct moves committed from real readings | 5 | 0 |
+| True states followed with true colours substituted | 38 of 91 | 61 of 91 |
+| Frames with a measured pose | 0.6% | 7.4% |
+| Median rotation-change error against the gyroscope | too few | 24 degrees |
+
+The untuned half was scored twice with the network (before and after the skin
+filter), so it is no longer a clean test.
+
+Coverage improves, but some added grids are misplaced: phantom stickers on skin
+shift the 3x3 window by a column. The decoder loses the track at 1.1 s with those
+readings, even when they are down-weighted to a quarter. That is why the app does
+not load the model. The oracle row suggests correct grid placement is the next
+thing to fix.
+
+To evaluate with the network:
+
+    MODEL=scripts/vision/train/sticker-net.bin pnpm exec tsx scripts/vision/eval-facelets.ts ...
+
+To retrain (CPU, about 75 minutes on two cores; needs tensorflow-cpu, numpy and
+opencv): `python3 scripts/vision/train/train.py <out-dir> 14000`. The committed
+weights came from a run that was interrupted and resumed from step 3000, so a
+fresh run will not be bit-identical.
 
 ## Reproduce
 

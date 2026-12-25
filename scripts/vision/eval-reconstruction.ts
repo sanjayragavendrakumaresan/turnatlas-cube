@@ -5,11 +5,12 @@ import { applyToFacelets, SOLVED_FACELETS } from "../../client/src/cube/facelets
 import { rotationAngle, type Rotation } from "../../client/src/vision/facelets/pose";
 import { Reconstructor } from "../../client/src/vision/inference/pipeline";
 import { readFrames } from "./frames";
+import { loadNet } from "./model";
 import { loadTruth } from "./truth";
 
 const [video, truthPath, stride = "8", from = "0", to = "100000"] = process.argv.slice(2);
 const truth = loadTruth(truthPath);
-const reconstructor = new Reconstructor();
+const reconstructor = new Reconstructor(loadNet());
 const started = Date.now();
 for await (const { frame, image } of readFrames(video, Number(stride), 540, 960, Number(from), Number(to))) {
   reconstructor.addFrame(image, frame / truth.fps);

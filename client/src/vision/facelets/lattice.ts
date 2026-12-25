@@ -10,7 +10,7 @@ interface Hypothesis {
 
 const angleCos = (a: Point, b: Point) => Math.abs(a.x * b.x + a.y * b.y) / (Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y) || 1);
 
-function hypothesisFrom(quads: StickerQuad[], seed: number, used: Set<number>): Hypothesis | null {
+function hypothesisFrom(quads: StickerQuad[], seed: number, used: Set<number>, spacing: number): Hypothesis | null {
   const { u, v, center, area } = quads[seed];
   const det = u.x * v.y - u.y * v.x;
   if (!det) return null;
@@ -21,8 +21,8 @@ function hypothesisFrom(quads: StickerQuad[], seed: number, used: Set<number>): 
     if (index !== seed && (angleCos(u, quad.u) < TUNING.similar || angleCos(v, quad.v) < TUNING.similar)) return;
     const dx = quad.center.x - center.x;
     const dy = quad.center.y - center.y;
-    const a = (dx * v.y - dy * v.x) / det / TUNING.pitch;
-    const b = (u.x * dy - u.y * dx) / det / TUNING.pitch;
+    const a = (dx * v.y - dy * v.x) / det / spacing;
+    const b = (u.x * dy - u.y * dx) / det / spacing;
     const i = Math.round(a);
     const j = Math.round(b);
     if (Math.abs(i) > 2 || Math.abs(j) > 2 || Math.abs(a - i) > TUNING.tolerance || Math.abs(b - j) > TUNING.tolerance) return;
@@ -51,7 +51,7 @@ function hypothesisFrom(quads: StickerQuad[], seed: number, used: Set<number>): 
   const source = members.map(m => ({ x: m.column, y: m.row }));
   const homography = fitHomography(source, members.map(m => quads[m.index].center));
   if (!homography) return null;
-  const pitch = Math.sqrt(area) * TUNING.pitch;
+  const pitch = Math.sqrt(area) * spacing;
   const residual = Math.sqrt(members.reduce((sum, m) => {
     const p = project(homography, m.column, m.row);
     const c = quads[m.index].center;
@@ -80,14 +80,14 @@ function sampleCell(image: RgbaImage, homography: number[], column: number, row:
 }
 
 /** Fit up to three 3x3 face grids to the segmented stickers, strongest first. */
-export function fitFaceGrids(image: RgbaImage, quads: StickerQuad[]): FaceGrid[] {
+export function fitFaceGrids(image: RgbaImage, quads: StickerQuad[], spacing = TUNING.pitch): FaceGrid[] {
   const used = new Set<number>();
   const faces: FaceGrid[] = [];
   while (faces.length < 3) {
     let best: Hypothesis | null = null;
     for (let seed = 0; seed < quads.length; seed++) {
       if (used.has(seed)) continue;
-      const candidate = hypothesisFrom(quads, seed, used);
+      const candidate = hypothesisFrom(quads, seed, used, spacing);
       if (candidate && (!best || candidate.members.length - candidate.residual * 4 > best.members.length - best.residual * 4)) best = candidate;
     }
     if (!best) break;

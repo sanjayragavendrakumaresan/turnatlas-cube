@@ -1,6 +1,7 @@
 import { applyToFacelets, SOLVED_FACELETS } from "../../cube/facelets";
 import { calibratePalette, DEFAULT_PALETTE, type Palette, type Rgb } from "../facelets/color";
 import { detectFaces } from "../facelets/detect";
+import type { StickerNet } from "../facelets/net";
 import { facePlane, PoseTracker, type PoseSample } from "../facelets/pose";
 import { COLORS, type FaceGrid, type RgbaImage } from "../facelets/types";
 import { decodeMoves, type DecodeResult, type DecoderOptions, type Observation } from "./decoder";
@@ -26,8 +27,10 @@ export class Reconstructor {
   private readonly frames: GeometryFrame[] = [];
   private readonly colors: Rgb[] = [];
 
+  constructor(private readonly net?: StickerNet) {}
+
   addFrame(image: RgbaImage, timeSeconds: number): GeometryFrame {
-    const { quads, faces } = detectFaces(image);
+    const { quads, faces } = detectFaces(image, this.net);
     this.colors.push(...quads.map(quad => quad.rgb));
     const frame = { timeSeconds, width: image.width, height: image.height, faces };
     this.frames.push(frame);
