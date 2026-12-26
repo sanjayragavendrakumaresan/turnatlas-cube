@@ -43,11 +43,39 @@ A full orientation was measured in 0.6% of frames and was "lost" in 98.3%, too
 few to compare with the gyroscope. The pose code passes synthetic tests only.
 It is not shown in the app.
 
+## Grid placement is the main limit (26 December 2026)
+
+Drawing the grids on failing frames shows that the colour-and-edge detector also
+misplaces them, sliding a row or column onto fingers or a neighbouring face.
+This corrects the earlier emphasis on the network's phantom grids.
+
+`scripts/vision/eval-ceiling.ts` deletes wrong readings **using labels** before
+decoding. It is a ceiling, not a result (share correct required: 0.85):
+
+| Readings | As measured | Wrong grids deleted | Of those, on a true state |
+| --- | --- | --- | --- |
+| Colour only | 5 | 40 | 33 |
+| With network | 0 | 63 | 58 |
+
+The exact correct prefix is still only 5 in both ceiling runs at this threshold
+(14 at 0.7), so these are not correct solves either.
+
+Label-free fixes tried on this clip, none of which beat 5 committed moves:
+
+- rejecting overlapping grids, and grids whose 3x3 window placement is ambiguous;
+- network grids filtered by support, readable cells, purity or agreement with
+  neighbouring frames (some settings only get back to 5);
+- requiring the network to confirm each cell of a grid: strict settings make
+  about 97% of remaining grids right but leave too few to decode;
+- changing decoder settings one at a time. `minimumFit: -1.2` commits 64 to 86
+  moves but also 332 to 524 across four wrong scrambles, so it invents moves.
+  Do not loosen it.
+
 ## What limits it
 
 With every reading replaced by the true colour (same visible faces and timing),
 the decoder follows the true states through 38 of 91 turns and loses the track
-at 26.7 s. So there are two separate problems:
+at 26.7 s. With correctly placed readings available, two further problems remain:
 
 1. Readings: faces caught mid-turn mix two layers' positions.
 2. Visibility: too many turns pass without a readable face.
@@ -79,8 +107,7 @@ filter), so it is no longer a clean test.
 Coverage improves, but some added grids are misplaced: phantom stickers on skin
 shift the 3x3 window by a column. The decoder loses the track at 1.1 s with those
 readings, even when they are down-weighted to a quarter. That is why the app does
-not load the model. The oracle row suggests correct grid placement is the next
-thing to fix.
+not load the model.
 
 To evaluate with the network:
 
@@ -100,6 +127,7 @@ fresh run will not be bit-identical.
     pnpm exec tsx scripts/vision/eval-facelets.ts $D/clip.mp4 $D/truth.json 2880 5804
     DUMP=$D/obs.json pnpm exec tsx scripts/vision/eval-reconstruction.ts $D/clip.mp4 $D/truth.json
     pnpm exec tsx scripts/vision/eval-oracle.ts $D/obs.json $D/truth.json
+    pnpm exec tsx scripts/vision/eval-ceiling.ts $D/obs.json $D/truth.json
 
 `pnpm test` runs the real-frame regression tests on three committed frames
 (`test-fixtures/vision`). These guard against regressions; they do not measure

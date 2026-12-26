@@ -115,6 +115,6 @@ pnpm build:static
 
 ## Immediate next task
 
-1. Fix grid placement for network quads: phantom quads on skin shift the 3x3 window. Options: have the network predict a sticker-versus-clutter or grid-position output, render more realistic hands, or require the centre cap. Success means more correct moves than the current 5, not just more coverage.
+1. Fix 3x3 grid placement in BOTH detectors (colour grids slide onto fingers and neighbouring faces too). Simple filters and decoder tuning were tried and do not help; see "Grid placement is the main limit" in `docs/reconstruction-evaluation.md`. The untried route is to have the network predict each sticker's grid position or face membership. Success means more correct moves than 5 with no moves on wrong scrambles.
 2. Get more labelled recordings (different sessions, people, cubes) and keep some entirely untouched.
 3. Model mid-turn frames (detect the rotating layer).
