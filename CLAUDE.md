@@ -19,7 +19,7 @@ TurnAtlas Cube is intended to reconstruct a 3×3 Rubik's Cube solve from **one o
 
 1. The browser accepts a local video and samples it locally.
 2. `client/src/vision/facelets/` finds 3×3 face grids and reads sticker colours. Coverage is low; see `docs/reconstruction-evaluation.md`.
-3. `client/src/vision/inference/` suggests moves from those readings and a user scramble, then abstains. On the one labelled clip it commits 5 of 91 turns.
+3. `client/src/vision/inference/` suggests moves from those readings and a user scramble, then abstains. On the one labelled clip it commits 5 of 91 turns. On computer-drawn easy videos (no hands, three faces visible) it reads 15 of 15; that is not evidence about real footage.
 4. The report shows the face overlay and the suggestions. Suggestions are unreviewed until a person confirms them.
 5. Manual labelling, review and 3D replay.
 6. Research only: a small sticker network trained on rendered cubes (`scripts/vision/train`, `MODEL=` in the eval scripts). It raises face coverage but breaks move decoding, so the app does not load it.
@@ -114,6 +114,10 @@ pnpm build:static
 - End each work session with changed files, commit SHA, tests actually run, known limitations, and exact next steps.
 
 ## Immediate next task
+
+1. Record one real easy video (three faces visible, one turn a second, fingers off stickers, known scramble and moves) and run it. It separates detector failures from video difficulty.
+
+Then:
 
 1. Get labelled recordings from different sessions, people and cubes, and keep some entirely untouched. Rendered-only training has not closed the gap to real frames.
 2. Fix 3x3 grid placement in both detectors. Filters, decoder tuning and face-centre votes (`docs/experiments/face-centre-votes.patch`) did not help; see `docs/reconstruction-evaluation.md`. Real labelled faces for training or fine-tuning are the untried route. Success means more correct moves than 5 with no moves on wrong scrambles, on a recording not used for tuning.

@@ -6,6 +6,7 @@ import { facePlane, PoseTracker, type PoseSample } from "../facelets/pose";
 import { COLORS, type FaceGrid, type RgbaImage } from "../facelets/types";
 import { decodeMoves, type DecodeResult, type DecoderOptions, type Observation } from "./decoder";
 import { observeFace } from "./observe";
+import { steadyObservations } from "./steady";
 
 export interface GeometryFrame { timeSeconds: number; width: number; height: number; faces: FaceGrid[] }
 
@@ -55,7 +56,7 @@ export class Reconstructor {
       if (faces.length) observations.push({ timeSeconds: frame.timeSeconds, faces });
     }
     const decode: DecodeResult = scramble.trim()
-      ? decodeMoves(applyToFacelets(SOLVED_FACELETS, scramble), observations, options)
+      ? decodeMoves(applyToFacelets(SOLVED_FACELETS, scramble), steadyObservations(observations), options)
       : {
           moves: [], status: "abstained", abstainedFromSeconds: 0, observationsUsed: 0,
           reason: "A scramble is required. The starting state cannot yet be read from video alone.",

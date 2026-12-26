@@ -98,6 +98,36 @@ The code is not in the app or the main scripts. To rerun it:
 The sticker-only checkpoint is not committed. Without `WARM_START` the run starts
 from scratch, which was not tried.
 
+## Computer-drawn easy videos (26 December 2026): two decoder faults fixed
+
+A clean rendered video (stickerless cube, no hands, plain background, three faces
+visible, 15 turns, scramble supplied) showed faces read correctly in every frame
+while the app lost the track after 2 to 4 moves. Two faults:
+
+1. The search's "U before D" shortcut for commuting turns was applied to turns
+   seen at different times, so "D, later U'" could not be expressed.
+2. Mid-turn frames were treated as evidence. `inference/steady.ts` now keeps only
+   readings that match the samples before and after, when that keeps at least 60%
+   of them. Noisy videos, including the real clip, are decoded as before.
+
+| Videos | Turn pace | Exact 15 of 15 |
+| --- | --- | --- |
+| 6 used to choose the rule | 1.5 s | 6 (before: 0, with 2 to 4 right) |
+| 3 new, three viewing angles | 1.5 s | 3 |
+| 2 new | 1.0 s | 2 |
+| 2 new | 0.6 s | 2 |
+| 1 new, held almost head-on (yaw -8, pitch 12) | 1.5 s | 0: 4 right, then 4 wrong |
+
+One of the first six was also run through the app in headless Chromium (VP9,
+15 of 15). **These videos are drawn by
+`scripts/vision/synthetic/render_solve.py`. They say nothing about accuracy on
+real footage.** The real clip is unchanged at 5 of 91. Waiting longer before
+declaring the track lost raised that to 18 correct but also committed 27 wrong
+moves and moves from wrong scrambles, so it was not adopted.
+
+    pnpm exec tsx scripts/vision/eval-synthetic.ts 101 -40 28
+    GAP=0.6 TURN=0.25 pnpm exec tsx scripts/vision/eval-synthetic.ts 106
+
 ## What limits it
 
 With every reading replaced by the true colour (same visible faces and timing),
