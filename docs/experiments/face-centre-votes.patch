@@ -1,0 +1,248 @@
+diff --git a/client/src/vision/facelets/lattice.ts b/client/src/vision/facelets/lattice.ts
+index bbf1ec2..d1a2c9c 100644
+--- a/client/src/vision/facelets/lattice.ts
++++ b/client/src/vision/facelets/lattice.ts
+@@ -8,6 +8,13 @@ interface Hypothesis {
+   residual: number;
+ }
+ 
++/** Votes further apart than this (in sticker pitches) belong to different faces. */
++const SAME_FACE_VOTE = 0.75;
++/** A voted face centre must lie this close to a lattice position, in pitches. */
++const VOTE_SNAP = 0.4;
++
++const median = (values: number[]) => [...values].sort((a, b) => a - b)[values.length >> 1];
++
+ const angleCos = (a: Point, b: Point) => Math.abs(a.x * b.x + a.y * b.y) / (Math.hypot(a.x, a.y) * Math.hypot(b.x, b.y) || 1);
+ 
+ function hypothesisFrom(quads: StickerQuad[], seed: number, used: Set<number>, spacing: number): Hypothesis | null {
+@@ -29,7 +36,35 @@ function hypothesisFrom(quads: StickerQuad[], seed: number, used: Set<number>, s
+     found.push({ index, i, j });
+   });
+ 
+-  // Choose the 3x3 window holding the most stickers.
++  const place = (point: Point) => {
++    const dx = point.x - center.x;
++    const dy = point.y - center.y;
++    return { a: (dx * v.y - dy * v.x) / det / spacing, b: (u.x * dy - u.y * dx) / det / spacing };
++  };
++  const vote = quads[seed].faceCenter;
++  if (vote) {
++    // The model says where the face centre is, which fixes the window. Stickers
++    // voting elsewhere are on another face.
++    const reach = SAME_FACE_VOTE * Math.sqrt(area) * spacing;
++    const same = found.filter(item => {
++      const other = quads[item.index].faceCenter;
++      return other && Math.hypot(other.x - vote.x, other.y - vote.y) < reach;
++    });
++    const votes = same.map(item => quads[item.index].faceCenter as Point);
++    const { a, b } = place({ x: median(votes.map(p => p.x)), y: median(votes.map(p => p.y)) });
++    const ci = Math.round(a);
++    const cj = Math.round(b);
++    if (Math.abs(a - ci) > VOTE_SNAP || Math.abs(b - cj) > VOTE_SNAP) return null;
++    const byCell = new Map<string, typeof found[number]>();
++    for (const item of same) {
++      if (Math.abs(item.i - ci) <= 1 && Math.abs(item.j - cj) <= 1) byCell.set(`${item.i},${item.j}`, item);
++    }
++    const members = [...byCell.values()];
++    if (members.length < 4 || new Set(members.map(m => m.i)).size < 2 || new Set(members.map(m => m.j)).size < 2) return null;
++    return fitMembers(quads, seed, members, { i: ci - 1, j: cj - 1 }, spacing);
++  }
++
++  // Without votes, choose the 3x3 window holding the most stickers.
+   let best: typeof found = [];
+   let origin = { i: 0, j: 0 };
+   for (let i0 = -2; i0 <= 0; i0++) for (let j0 = -2; j0 <= 0; j0++) {
+@@ -46,7 +81,11 @@ function hypothesisFrom(quads: StickerQuad[], seed: number, used: Set<number>, s
+     if (spans && members.length > best.length) { best = members; origin = { i: i0, j: j0 }; }
+   }
+   if (best.length < 4) return null;
++  return fitMembers(quads, seed, best, origin, spacing);
++}
+ 
++function fitMembers(quads: StickerQuad[], seed: number, best: Array<{ index: number; i: number; j: number }>, origin: { i: number; j: number }, spacing: number): Hypothesis | null {
++  const { area } = quads[seed];
+   const members = best.map(item => ({ index: item.index, column: item.i - origin.i, row: item.j - origin.j }));
+   const source = members.map(m => ({ x: m.column, y: m.row }));
+   const homography = fitHomography(source, members.map(m => quads[m.index].center));
+diff --git a/client/src/vision/facelets/net.ts b/client/src/vision/facelets/net.ts
+index 4043adc..fce439e 100644
+--- a/client/src/vision/facelets/net.ts
++++ b/client/src/vision/facelets/net.ts
+@@ -153,7 +153,9 @@ export function detectStickerQuads(net: StickerNet, image: RgbaImage, threshold
+     const area = Math.abs(u.x * v.y - u.y * v.x);
+     if (area < 100) continue;
+     const corner = (a: number, b: number) => ({ x: center.x + (u.x * a + v.x * b) / 2, y: center.y + (u.y * a + v.y * b) / 2 });
+-    quads.push({ center, u, v, area, corners: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], rgb: meanColor(image, center, u, v) });
++    // Newer models also point from each sticker to the centre of its face.
++    const faceCenter = out.c >= 9 ? { x: center.x + out.data[at + 7] * scale, y: center.y + out.data[at + 8] * scale } : undefined;
++    quads.push({ center, u, v, area, faceCenter, corners: [corner(-1, -1), corner(1, -1), corner(1, 1), corner(-1, 1)], rgb: meanColor(image, center, u, v) });
+   }
+   return quads;
+ }
+diff --git a/client/src/vision/facelets/types.ts b/client/src/vision/facelets/types.ts
+index 4643fa5..bb503f8 100644
+--- a/client/src/vision/facelets/types.ts
++++ b/client/src/vision/facelets/types.ts
+@@ -14,6 +14,8 @@ export interface StickerQuad {
+   area: number;
+   corners: Point[];
+   rgb: [number, number, number];
++  /** Where the network believes the centre of this sticker's face is, in pixels. */
++  faceCenter?: Point;
+ }
+ 
+ export interface FaceCell {
+diff --git a/scripts/vision/train/render.py b/scripts/vision/train/render.py
+index 536ff05..60e6139 100644
+--- a/scripts/vision/train/render.py
++++ b/scripts/vision/train/render.py
+@@ -1,7 +1,8 @@
+ """Procedural renderer for training data: stickerless 3x3 cubes held by fingers.
+ 
+ Everything is generated here; no photographs or third-party assets are used.
+-Labels are the visible stickers: centre and the two projected edge vectors.
++Labels are the visible stickers: centre, the two projected edge vectors and the
++projected centre of the face the sticker lies on.
+ """
+ import cv2
+ import numpy as np
+@@ -138,7 +139,9 @@ def sample(rng, size=SIZE):
+                                     color = color + (255 - color) * rng.uniform(0.2, 0.65)  # glare
+                                 corners = project(np.array([[0.0, 0.0], [half * 2, 0], [0, half * 2]]))
+                                 c = corners[0]
+-                                polys.append((depth, project(outline), np.clip(color * shade, 0, 255).tolist(), 1, c, corners[1] - c, corners[2] - c, facing))
++                                middle = 1.5 * n  # centre of the whole 3x3 face, in the sticker's own layer frame
++                                hub = project(np.zeros((1, 2)), middle)[0]
++                                polys.append((depth, project(outline), np.clip(color * shade, 0, 255).tolist(), 1, c, corners[1] - c, corners[2] - c, facing, hub))
+         for _ in range(rng.integers(0, 3)):  # hands behind the cube
+             start = (int(rng.integers(size)), int(rng.integers(size // 2, size + 40)))
+             finger(img, ids, rng, start, (int(center[0]), int(center[1])), int(edge * rng.uniform(0.3, 0.7)))
+@@ -160,13 +163,13 @@ def sample(rng, size=SIZE):
+ 
+     visible = []
+     counts = np.bincount(ids.ravel(), minlength=len(labels) + 1)
+-    for index, (c, u, v, facing) in enumerate(labels, start=1):
++    for index, (c, u, v, facing, hub) in enumerate(labels, start=1):
+         area = abs(u[0] * v[1] - u[1] * v[0])
+         if facing < 0.3 or area < 60 or counts[index] < 0.6 * area:
+             continue
+         if not (2 <= c[0] < size - 2 and 2 <= c[1] < size - 2):
+             continue
+-        visible.append((c[0], c[1], u[0], u[1], v[0], v[1]))
++        visible.append((c[0], c[1], u[0], u[1], v[0], v[1], hub[0], hub[1]))
+ 
+     if rng.random() < 0.35:  # motion blur
+         k = int(rng.integers(3, 8))
+@@ -184,4 +187,4 @@ def sample(rng, size=SIZE):
+     if rng.random() < 0.5:
+         ok, enc = cv2.imencode(".jpg", out, [cv2.IMWRITE_JPEG_QUALITY, int(rng.integers(45, 95))])
+         out = cv2.imdecode(enc, cv2.IMREAD_COLOR)  # channel order is preserved round-trip
+-    return out, np.array(visible, np.float32).reshape(-1, 6)
++    return out, np.array(visible, np.float32).reshape(-1, 8)
+diff --git a/scripts/vision/train/train.py b/scripts/vision/train/train.py
+index dd9e73b..2a12b93 100644
+--- a/scripts/vision/train/train.py
++++ b/scripts/vision/train/train.py
+@@ -1,10 +1,13 @@
+ """Train the sticker detector on rendered cubes only, then export plain weights.
+ 
+ Usage: python3 train.py <output-dir> [steps]
+-If <output-dir>/model.weights.h5 exists, training resumes from it.
++If <output-dir>/model.weights.h5 exists, training resumes from it. Otherwise a
++WARM_START=<7-output checkpoint.h5> environment variable copies the weights of
++the earlier sticker-only network.
+ No real photographs, videos or labels are read.
+ """
+ import json
++import os
+ import sys
+ import time
+ from multiprocessing import Pool
+@@ -19,15 +22,16 @@ STRIDE = 4
+ GRID = SIZE // STRIDE
+ VECTOR_SCALE = 32.0  # input pixels
+ CHANNELS = [16, 32, 48]
+-DILATIONS = [1, 2, 3, 4, 1, 1]
++# Wide enough to see most of a face, which the face-centre offset needs.
++DILATIONS = [1, 2, 4, 6, 2, 1]
+ 
+ 
+ def targets(labels):
+     heat = np.zeros((GRID, GRID), np.float32)
+-    reg = np.zeros((GRID, GRID, 6), np.float32)  # offset xy, u xy, v xy
++    reg = np.zeros((GRID, GRID, 8), np.float32)  # offset xy, u xy, v xy, to face centre xy
+     mask = np.zeros((GRID, GRID), np.float32)
+     ys, xs = np.mgrid[0:GRID, 0:GRID]
+-    for cx, cy, ux, uy, vx, vy in labels:
++    for cx, cy, ux, uy, vx, vy, hx, hy in labels:
+         gx, gy = cx / STRIDE - 0.5, cy / STRIDE - 0.5
+         ix, iy = int(round(gx)), int(round(gy))
+         if not (0 <= ix < GRID and 0 <= iy < GRID):
+@@ -35,7 +39,8 @@ def targets(labels):
+         heat = np.maximum(heat, np.exp(-((xs - ix) ** 2 + (ys - iy) ** 2) / (2 * 0.8 ** 2)))
+         for y in range(max(0, iy - 1), min(GRID, iy + 2)):
+             for x in range(max(0, ix - 1), min(GRID, ix + 2)):
+-                reg[y, x] = (gx - x, gy - y, ux / VECTOR_SCALE, uy / VECTOR_SCALE, vx / VECTOR_SCALE, vy / VECTOR_SCALE)
++                reg[y, x] = (gx - x, gy - y, ux / VECTOR_SCALE, uy / VECTOR_SCALE, vx / VECTOR_SCALE, vy / VECTOR_SCALE,
++                             (hx - cx) / VECTOR_SCALE, (hy - cy) / VECTOR_SCALE)
+                 mask[y, x] = 1.0 if (x == ix and y == iy) else max(mask[y, x], 0.35)
+     return heat, reg, mask
+ 
+@@ -45,7 +50,7 @@ def make(seed):
+     return (img, *targets(labels))
+ 
+ 
+-def build():
++def build(outputs_count=9):
+     inputs = tf.keras.Input((None, None, 3))
+     x = tf.keras.layers.ZeroPadding2D(1)(inputs)
+     x = tf.keras.layers.Conv2D(CHANNELS[0], 3, strides=2, use_bias=False)(x)
+@@ -61,9 +66,9 @@ def build():
+     x = separable(x, CHANNELS[1], stride=2)
+     for dilation in DILATIONS:
+         x = separable(x, CHANNELS[2], dilation=dilation)
+-    bias = np.zeros(7, np.float32)
++    bias = np.zeros(outputs_count, np.float32)
+     bias[0] = -4.0
+-    outputs = tf.keras.layers.Conv2D(7, 1, bias_initializer=tf.keras.initializers.Constant(bias))(x)
++    outputs = tf.keras.layers.Conv2D(outputs_count, 1, bias_initializer=tf.keras.initializers.Constant(bias))(x)
+     return tf.keras.Model(inputs, outputs)
+ 
+ 
+@@ -77,7 +82,8 @@ def loss_fn(pred, heat, reg, mask):
+     u, v = reg[..., 2:4], reg[..., 4:6]
+     options = [tf.concat(pair, -1) for pair in ((u, v), (v, -u), (-u, -v), (-v, u))]
+     vectors = tf.reduce_min(tf.stack([tf.reduce_sum(tf.abs(pred[..., 3:7] - option), -1) for option in options], -1), -1)
+-    regression = tf.reduce_sum(mask * (offset * 0.3 + vectors)) / tf.maximum(tf.reduce_sum(mask), 1.0)
++    hub = tf.reduce_sum(tf.abs(pred[..., 7:9] - reg[..., 6:8]), -1)
++    regression = tf.reduce_sum(mask * (offset * 0.3 + vectors + hub)) / tf.maximum(tf.reduce_sum(mask), 1.0)
+     return focal / count + 2.0 * regression
+ 
+ 
+@@ -122,7 +128,7 @@ def main():
+     count, batch = 24000, 24
+     images = np.empty((count, SIZE, SIZE, 3), np.uint8)
+     heat = np.empty((count, GRID, GRID), np.float16)
+-    reg = np.empty((count, GRID, GRID, 6), np.float16)
++    reg = np.empty((count, GRID, GRID, 8), np.float16)
+     mask = np.empty((count, GRID, GRID), np.float16)
+     with Pool(2) as pool:
+         for i, (img, h, r, m) in enumerate(pool.imap(make, range(count), 64)):
+@@ -133,6 +139,16 @@ def main():
+     if resumed:
+         model.load_weights(out / "model.weights.h5")
+         print("resumed from checkpoint", flush=True)
++    elif os.environ.get("WARM_START"):
++        old = build(7)
++        old.load_weights(os.environ["WARM_START"])
++        for new_layer, old_layer in zip(model.layers[:-1], old.layers[:-1]):
++            new_layer.set_weights(old_layer.get_weights())
++        kernel, bias = model.layers[-1].get_weights()
++        kernel[..., :7], bias[:7] = old.layers[-1].get_weights()
++        model.layers[-1].set_weights([kernel, bias])
++        resumed = True
++        print("warm start", flush=True)
+     schedule = tf.keras.optimizers.schedules.CosineDecay(1e-4, steps, warmup_target=4e-3 if resumed else 6e-3, warmup_steps=500)
+     optimizer = tf.keras.optimizers.Adam(schedule)
+ 

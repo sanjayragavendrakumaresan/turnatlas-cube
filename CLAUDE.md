@@ -115,6 +115,6 @@ pnpm build:static
 
 ## Immediate next task
 
-1. Fix 3x3 grid placement in BOTH detectors (colour grids slide onto fingers and neighbouring faces too). Simple filters and decoder tuning were tried and do not help; see "Grid placement is the main limit" in `docs/reconstruction-evaluation.md`. The untried route is to have the network predict each sticker's grid position or face membership. Success means more correct moves than 5 with no moves on wrong scrambles.
-2. Get more labelled recordings (different sessions, people, cubes) and keep some entirely untouched.
+1. Get labelled recordings from different sessions, people and cubes, and keep some entirely untouched. Rendered-only training has not closed the gap to real frames.
+2. Fix 3x3 grid placement in both detectors. Filters, decoder tuning and face-centre votes (`docs/experiments/face-centre-votes.patch`) did not help; see `docs/reconstruction-evaluation.md`. Real labelled faces for training or fine-tuning are the untried route. Success means more correct moves than 5 with no moves on wrong scrambles, on a recording not used for tuning.
 3. Model mid-turn frames (detect the rotating layer).

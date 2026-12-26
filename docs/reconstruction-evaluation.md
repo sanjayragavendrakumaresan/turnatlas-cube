@@ -71,6 +71,33 @@ Label-free fixes tried on this clip, none of which beat 5 committed moves:
   moves but also 332 to 524 across four wrong scrambles, so it invents moves.
   Do not loosen it.
 
+## Face-centre votes (26 December 2026): did not help decoding
+
+The network was given two more outputs, the offset from each sticker to the
+centre of its face, and grid windows were placed by those votes. It was warm
+started from the sticker-only model and trained for 10,000 more steps on
+rendered cubes.
+
+| Grids used | Right on tuned half | Moves committed |
+| --- | --- | --- |
+| Colour only (the app) | 128 of 141 | 5 |
+| Colour, minus those the votes contradict | 120 of 129 | 5 |
+| Network grids placed by votes | 131 of 155 | 0 |
+| Filtered colour plus voted network grids | 194 of 225 | 0 |
+
+None committed a move on four wrong scrambles. The votes are too rough: within
+half a sticker of the face centre for 60% of detected stickers on 400 unseen
+rendered samples (median error 0.41 sticker widths), and 32% of 34 stickers on
+the hand-labelled real frames (median 0.69).
+
+The code is not in the app or the main scripts. To rerun it:
+
+    git apply docs/experiments/face-centre-votes.patch
+    WARM_START=<sticker-only model.weights.h5> python3 scripts/vision/train/train.py <out-dir> 10000
+
+The sticker-only checkpoint is not committed. Without `WARM_START` the run starts
+from scratch, which was not tried.
+
 ## What limits it
 
 With every reading replaced by the true colour (same visible faces and timing),
