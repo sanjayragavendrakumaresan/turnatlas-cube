@@ -82,12 +82,16 @@ const pathMoves = (path: Path | null) => {
   return out.reverse();
 };
 
-/** Two turns that cancel, or a redundant ordering of commuting opposite faces. */
-function redundant(previous: number, next: number) {
-  if (previous < 0) return false;
-  if ((previous ^ 1) === next) return true;
-  const a = previous >> 1;
-  const b = next >> 1;
+/**
+ * Two turns that cancel, or a redundant ordering of commuting opposite faces.
+ * This only applies to turns hypothesised between the same two observations.
+ * Turns seen at different times happened in that order: D then U must stay D, U.
+ */
+function redundant(previous: Path | null, move: number, step: number) {
+  if (!previous || previous.step !== step) return false;
+  if ((previous.move ^ 1) === move) return true;
+  const a = previous.move >> 1;
+  const b = move >> 1;
   return Math.abs(a - b) === 3 && a > b;
 }
 
@@ -129,7 +133,7 @@ export function decodeMoves(initialState: string, observations: Observation[], o
       const next: Hypothesis[] = [];
       for (const hypothesis of frontier) {
         for (let move = 0; move < QUARTER_MOVES.length; move++) {
-          if (redundant(hypothesis.path?.move ?? -1, move)) continue;
+          if (redundant(hypothesis.path, move, step)) continue;
           next.push({
             state: turnFacelets(hypothesis.state, move),
             score: hypothesis.score - settings.moveCost,

@@ -8,12 +8,12 @@ const OFFSET = [0, 27, 9, 36, 18, 45];
 const scramble = "R U F' L2 D B R' U2";
 const solution = "R U R' U' F D L B' U R".split(" ");
 
-function simulate(centers: (frame: number) => number[], framesPerMove = 6): Observation[] {
+function simulate(centers: (frame: number) => number[], framesPerMove = 6, moves = solution): Observation[] {
   let state = applyToFacelets(SOLVED_FACELETS, scramble);
   const observations: Observation[] = [];
   let frame = 0;
-  for (let m = 0; m <= solution.length; m++) {
-    if (m > 0) state = applyToFacelets(state, solution[m - 1]);
+  for (let m = 0; m <= moves.length; m++) {
+    if (m > 0) state = applyToFacelets(state, moves[m - 1]);
     for (let k = 0; k < framesPerMove; k++, frame++) {
       observations.push({
         timeSeconds: frame / 15,
@@ -55,6 +55,14 @@ describe("move decoder (simulated observations)", () => {
     const result = decodeMoves(wrong, simulate(frame => views[Math.floor(frame / 2) % 2]));
     expect(result.status).toBe("abstained");
     expect(result.moves).toEqual([]);
+  });
+
+  it("keeps the observed order of opposite-face turns made at different times", () => {
+    // Regression: "D U'" was forbidden in favour of "U' D", losing the track.
+    const moves = "R D U' F L R' B U".split(" ");
+    const views = [[0, 4, 2], [1, 5, 3], [0, 5, 2], [1, 4, 3]];
+    const result = decodeMoves(start, simulate(frame => views[Math.floor(frame / 2) % 4], 6, moves));
+    expect(result.moves.map(m => m.notation)).toEqual(moves);
   });
 
   it("abstains without enough observations", () => {
