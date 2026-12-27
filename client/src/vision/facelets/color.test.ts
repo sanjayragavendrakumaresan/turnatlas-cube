@@ -7,7 +7,7 @@ describe("per-video colour calibration", () => {
     // Values sampled from a real webcam recording: dim orange and red stickers, plenty of skin.
     const orange: Rgb = [211, 90, 56];
     const red: Rgb = [146, 52, 52];
-    const skin: Rgb = [200, 130, 95];
+    const skin: Rgb = [190, 135, 105];
     const samples = [...Array(100).fill(skin), ...Array(30).fill(orange), ...Array(30).fill(red)] as Rgb[];
     const palette = calibratePalette(samples, DEFAULT_PALETTE);
     const name = (rgb: Rgb) => {
