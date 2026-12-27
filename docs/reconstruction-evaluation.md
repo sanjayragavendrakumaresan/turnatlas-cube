@@ -128,6 +128,26 @@ moves and moves from wrong scrambles, so it was not adopted.
     pnpm exec tsx scripts/vision/eval-synthetic.ts 101 -40 28
     GAP=0.6 TURN=0.25 pnpm exec tsx scripts/vision/eval-synthetic.ts 106
 
+## First recording from the repository owner (27 December 2026)
+
+8 s, 1280x720, stickerless cube, seated indoors, 8 quarter turns, scramble known.
+The clip is not in the repository. **No move was read from it.**
+
+| Processing | Frames with a face (of 120) |
+| --- | --- |
+| As the app does it | 0 |
+| Contrast 1.3, saturation 1.6 before detection | 4 |
+| Splitting elongated (merged same-colour) quads | 22 |
+| Both | 29 |
+
+Contrast, saturation and splitting are **not in the app**: always on, each one
+takes the earlier real clip from 5 committed moves to 0. Some of the 29 grids are
+also shifted a column onto the side face. Sampling every frame rather than every
+second one did not by itself help (1 of 240 with a face).
+
+One fault was fixed: colour calibration learned from skin samples, which made this
+video's orange stickers read as red. Calibration now ignores skin and grey.
+
 ## What limits it
 
 With every reading replaced by the true colour (same visible faces and timing),

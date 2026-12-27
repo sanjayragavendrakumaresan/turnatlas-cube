@@ -50,14 +50,24 @@ export const DEFAULT_PALETTE: Palette = {
 
 const distance = (a: Rgb, b: Rgb) => Math.hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
 
+function skinOrGrey(rgb: Rgb) {
+  const [h, s, v] = rgbToHsv(...rgb);
+  const skinLike = h >= 5 && h < 40 && s > 0.2 && s < 0.66;
+  const greyLike = s < 0.4 && (s >= 0.2 || v < 0.55);
+  return skinLike || greyLike;
+}
+
 /**
  * Per-video calibration: k-means over observed sticker colours, seeded with the
  * generic palette so cluster identity is preserved. Uses no ground-truth labels.
  */
 export function calibratePalette(samples: Rgb[], seed: Palette = DEFAULT_PALETTE, iterations = 8): Palette {
   const palette: Palette = { ...seed };
-  if (samples.length < 60) return palette;
-  const features = samples.map(colorFeature);
+  // Skin and grey must not teach the palette: skin pulls "orange" towards itself
+  // and real orange stickers then read as red.
+  const usable = samples.filter(sample => !skinOrGrey(sample));
+  if (usable.length < 60) return palette;
+  const features = usable.map(colorFeature);
   let centers = COLORS.map(name => colorFeature(seed[name]));
   for (let step = 0; step < iterations; step++) {
     const sums = COLORS.map(() => ({ f: [0, 0, 0], rgb: [0, 0, 0], n: 0 }));
@@ -66,7 +76,7 @@ export function calibratePalette(samples: Rgb[], seed: Palette = DEFAULT_PALETTE
       for (let c = 1; c < centers.length; c++) if (distance(feature, centers[c]) < distance(feature, centers[best])) best = c;
       if (distance(feature, centers[best]) > 0.45) return;
       const sum = sums[best];
-      for (let k = 0; k < 3; k++) { sum.f[k] += feature[k]; sum.rgb[k] += samples[index][k]; }
+      for (let k = 0; k < 3; k++) { sum.f[k] += feature[k]; sum.rgb[k] += usable[index][k]; }
       sum.n++;
     });
     centers = centers.map((center, c) => sums[c].n >= 5 ? sums[c].f.map(value => value / sums[c].n) as Rgb : center);
@@ -82,11 +92,9 @@ export function calibratePalette(samples: Rgb[], seed: Palette = DEFAULT_PALETTE
  * sticker (finger, gap, mixed region, deep shadow) and must be treated as unknown.
  */
 export function classifyColor(rgb: Rgb, purity: number, palette: Palette, sigma = 0.16): number[] | null {
-  const [h, s, v] = rgbToHsv(...rgb);
+  const v = rgbToHsv(...rgb)[2];
   if (purity < 0.6 || v < 0.22) return null;
-  const skinLike = h >= 5 && h < 40 && s > 0.2 && s < 0.66;
-  const greyLike = s < 0.4 && (s >= 0.2 || v < 0.55);
-  if (skinLike || greyLike) return null;
+  if (skinOrGrey(rgb)) return null;
   const feature = colorFeature(rgb);
   const distances = COLORS.map(name => distance(feature, colorFeature(palette[name])));
   if (Math.min(...distances) > 0.5) return null;
