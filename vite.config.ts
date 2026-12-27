@@ -171,6 +171,8 @@ function vitePluginPublicPlatformConfig(): Plugin {
 const plugins = [vitePluginPublicPlatformConfig(), react(), tailwindcss(), jsxLocPlugin(), vitePluginManusDebugCollector()];
 
 export default defineConfig({
+  // GitHub Pages serves the site from a sub-folder; everywhere else it is the root.
+  base: process.env.BASE_PATH || "/",
   plugins,
   resolve: {
     alias: {
